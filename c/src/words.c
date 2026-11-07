@@ -78,17 +78,15 @@ void Words_run(Benchmark *self, int iteration_id) {
   char *word = strtok_r(text_copy, " ", &saveptr);
 
   while (word != NULL) {
-    if (strlen(word) >= 3) {
-      WordEntry *entry;
-      HASH_FIND_STR(frequencies, word, entry);
-      if (entry) {
-        entry->count++;
-      } else {
-        entry = malloc(sizeof(WordEntry));
-        entry->word = strdup(word);
-        entry->count = 1;
-        HASH_ADD_STR(frequencies, word, entry);
-      }
+    WordEntry *entry;
+    HASH_FIND_STR(frequencies, word, entry);
+    if (entry) {
+      entry->count++;
+    } else {
+      entry = malloc(sizeof(WordEntry));
+      entry->word = strdup(word);
+      entry->count = 1;
+      HASH_ADD_STR(frequencies, word, entry);
     }
     word = strtok_r(NULL, " ", &saveptr);
   }

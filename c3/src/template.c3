@@ -3,15 +3,13 @@ module template_bench;
 import benchmark;
 import helper;
 import std::io;
-import std::core::mem;
-import std::core::string;
 import std::collections::map;
 
 extern fn void* pcre2_compile(
 	char* pattern,
 	usz len,
 	uint options,
-	int* errnumber,
+	int* errornumber,
 	usz* erroroffset,
 	void* ccontext
 ) @cname("pcre2_compile_8");
@@ -45,100 +43,89 @@ const String TEMPLATE_REGEX_PATTERN = "{{(.*?)}}";
 
 struct TemplateBaseData
 {
-	int count;
+	long count;
 	uint checksum_val;
-	char* text;
-	usz text_size;
-	char* rendered;
-	usz rendered_size;
+	DString text;
+	DString rendered;
 	HashMap{String, String} vars;
 }
 
-fn void add_var(TemplateBaseData* data, String key, String value)
+fn void template_base_init(TemplateBaseData* base, long count)
 {
-	data.vars.set(key, value);
+	base.count = count;
+	base.checksum_val = 0;
+	base.text = dstring::new(mem);
+	base.rendered = dstring::new(mem);
+	base.vars.init(mem);
 }
 
-fn String get_var(TemplateBaseData* data, String key)
+fn void template_base_deinit(TemplateBaseData* base)
 {
-	String? val = data.vars.get(key);
-	if (try v = val) return v;
-	return "";
+	base.text.free();
+	base.rendered.free();
+	base.vars.free();
 }
 
-fn int prepare_template(TemplateBaseData* data)
+fn void prepare_base(TemplateBaseData* base)
 {
-	mem::free(data.text);
-	data.text = null;
-	data.vars.clear();
+	base.text.free();
+	base.text = dstring::new(mem);
+	base.text.reserve((usz)(base.count * 200 + 1));
 
-	DString buf;
-	buf.init(mem, (usz)(data.count * 200 + 1));
+	base.text.append("<html><body>");
+	base.text.append("<h1>{{TITLE}}</h1>");
+	base.vars.set("TITLE", "Template title");
 
-	buf.append("<html><body>");
-	buf.append("<h1>{{TITLE}}</h1>");
-	add_var(data, "TITLE", "Template title");
-	buf.append("<p>");
-	buf.append(LOREM);
-	buf.append("</p>");
-	buf.append("<table>");
+	base.text.append("<p>");
+	base.text.append(LOREM);
+	base.text.append("</p>");
+	base.text.append("<table>");
 
-	for (int i = 0; i < data.count; i++)
+	for (int i = 0; i < (int)base.count; i++)
 	{
 		if (i % 3 == 0)
 		{
-			buf.append("<!-- {comment} -->");
+			base.text.append("<!-- {comment} -->");
 		}
 
-		buf.append("<tr>");
-		buf.append("<td>{{ FIRST_NAME");
-		buf.appendf("%d", i);
-		buf.append(" }}</td>");
-		String key = string::tformat("FIRST_NAME%d", i);
-		key = key.copy(mem);
-		add_var(data, key, FIRST_NAMES[i % 8]);
+		base.text.append("<tr>");
 
-		buf.append("<td>{{LAST_NAME");
-		buf.appendf("%d", i);
-		buf.append("}}</td>");
-		key = string::tformat("LAST_NAME%d", i);
-		key = key.copy(mem);
-		add_var(data, key, LAST_NAMES[i % 8]);
+		base.text.append(string::tformat("<td>{{ FIRST_NAME%d }}</td>", i));
+		base.text.append(string::tformat("<td>{{LAST_NAME%d}}</td>", i));
+		base.text.append(string::tformat("<td>{{  CITY%d  }}</td>", i));
 
-		buf.append("<td>{{  CITY");
-		buf.appendf("%d", i);
-		buf.append("  }}</td>");
-		key = string::tformat("CITY%d", i);
-		key = key.copy(mem);
-		add_var(data, key, CITIES[i % 6]);
+		base.vars.set(string::tformat("FIRST_NAME%d", i), FIRST_NAMES[i % 8]);
+		base.vars.set(string::tformat("LAST_NAME%d", i), LAST_NAMES[i % 8]);
+		base.vars.set(string::tformat("CITY%d", i), CITIES[i % 6]);
 
-		buf.appendf("<td>{balance: %d}</td>", i % 100);
-		buf.append("</tr>\n");
+		base.text.appendf("<td>{balance: %d}</td>", i % 100);
+		base.text.append("</tr>\n");
 	}
 
-	buf.append("</table>");
-	buf.append("</body></html>");
+	base.text.append("</table>");
+	base.text.append("</body></html>");
+}
 
-	String result = buf.str_view();
-	data.text = mem::alloc_array(char, result.len + 1);
-	mem::copy(data.text, (char*)result, result.len);
-	data.text[result.len] = 0;
-	data.text_size = result.len;
-	return 0;
+fn String get_var(TemplateBaseData* base, String key)
+{
+	String? val = base.vars.get(key);
+	if (try v = val) return v;
+	return "";
 }
 
 struct TemplateRegexData
 {
 	TemplateBaseData base;
 	void* re;
-	void* match_data;
+	void* md;
 }
 
 fn void template_regex_prepare(Benchmark* self)
 {
 	TemplateRegexData* data = (TemplateRegexData*)self.data;
-	data.base.count = (int)helper::helper_config_i64(self.name, "count");
-	prepare_template(&data.base);
+	long count              = helper::helper_config_i64(self.name, "count");
+
+	template_base_init(&data.base, count);
 
 	if (!data.re)
 	{
@@ -155,9 +142,11 @@ fn void template_regex_prepare(Benchmark* self)
 		if (data.re)
 		{
 			pcre2_jit_compile(data.re, PCRE2_JIT_COMPLETE);
-			data.match_data = pcre2_match_data_create_from_pattern(data.re, null);
+			data.md = pcre2_match_data_create_from_pattern(data.re, null);
 		}
 	}
+
+	prepare_base(&data.base);
 }
 
 fn void template_regex_run(Benchmark* self, int iteration_id)
@@ -165,27 +154,33 @@ fn void template_regex_run(Benchmark* self, int iteration_id)
 	TemplateRegexData* data = (TemplateRegexData*)self.data;
 	TemplateBaseData* base  = &data.base;
 
-	if (!data.re || !data.match_data || !base.text) return;
+	void* re = data.re;
+	void* md = data.md;
+	if (!re || !md) return;
 
-	DString result_buf;
-	defer result_buf.free();
-	result_buf.init(mem, (sz)base.text_size * 2);
+	String text_view = base.text.str_view();
+	if (!text_view.ptr) return;
 
-	usz start_offset = 0;
+	base.rendered.free();
+	base.rendered = dstring::new(mem);
+	base.rendered.reserve((sz)(text_view.len * 2));
+
 	usz last_pos     = 0;
+	usz start_offset = 0;
 
 	while (true)
 	{
-		int rc = pcre2_jit_match(data.re, base.text, base.text_size, start_offset, 0, data.match_data, null);
+		int rc = pcre2_jit_match(re, text_view.ptr, text_view.len, start_offset, 0, md, null);
+
 		if (rc < 0) break;
 
-		usz* ovector    = pcre2_get_ovector_pointer(data.match_data);
+		usz* ovector    = pcre2_get_ovector_pointer(md);
 		usz match_start = ovector[0];
 		usz match_end   = ovector[1];
 
 		if (match_start > last_pos)
 		{
-			result_buf.append((String)base.text[last_pos:match_start - last_pos]);
+			base.rendered.append(text_view[last_pos:match_start - last_pos]);
 		}
 
 		usz key_start = ovector[2];
@@ -193,53 +188,45 @@ fn void template_regex_run(Benchmark* self, int iteration_id)
 
 		if (key_end > key_start)
 		{
-			usz key_len    = key_end - key_start;
-			String raw_key = (String)base.text[key_start:key_len];
-			String key     = raw_key.trim();
+			String key     = text_view[key_start:key_end - key_start];
+			String trimmed = key.trim(" ");
 
-			String value = get_var(base, key);
+			String value = get_var(base, trimmed);
 			if (value.len > 0)
 			{
-				result_buf.append(value);
+				base.rendered.append(value);
 			}
 		}
 
 		last_pos = match_end;
 		start_offset = match_end;
-		if (start_offset >= base.text_size) break;
 	}
 
-	if (last_pos < base.text_size)
+	if (last_pos < text_view.len)
 	{
-		result_buf.append((String)base.text[last_pos:base.text_size - last_pos]);
+		base.rendered.append(text_view[last_pos:text_view.len - last_pos]);
 	}
 
-	String result = result_buf.str_view();
-	if (base.rendered) mem::free(base.rendered);
-	base.rendered = mem::alloc_array(char, result.len + 1);
-	mem::copy(base.rendered, (char*)result, result.len);
-	base.rendered[result.len] = 0;
-	base.rendered_size = result.len;
-	base.checksum_val += (uint)base.rendered_size;
+	base.checksum_val = base.checksum_val + (uint)base.rendered.str_view().len;
 }
 
 fn uint template_regex_checksum(Benchmark* self)
 {
 	TemplateRegexData* data = (TemplateRegexData*)self.data;
-	return data.base.checksum_val + helper::helper_checksum_string(((ZString)data.base.rendered).str_view());
+	String rendered         = data.base.rendered.str_view();
+	return data.base.checksum_val + helper::helper_checksum_string(rendered);
 }
 
 fn void template_regex_cleanup(Benchmark* self)
 {
 	TemplateRegexData* data = (TemplateRegexData*)self.data;
-	mem::free(data.base.text);
-	mem::free(data.base.rendered);
-	data.base.vars.free();
 
-	if (data.match_data)
+	template_base_deinit(&data.base);
+
+	if (data.md)
 	{
-		pcre2_match_data_free(data.match_data);
-		data.match_data = null;
+		pcre2_match_data_free(data.md);
+		data.md = null;
 	}
 	if (data.re)
 	{
@@ -252,7 +239,7 @@ fn Benchmark* template_regex_create() @cname("TemplateRegex_create") @export
 {
 	Benchmark* bench        = benchmark::benchmark_create("Template::Regex");
 	TemplateRegexData* data = mem::new(TemplateRegexData);
-	data.base.vars.init(mem);
+	*data = { };
 
 	bench.data = data;
 	bench.prepare = (PrepareFn)&template_regex_prepare;
@@ -271,8 +258,10 @@ struct TemplateParseData
 fn void template_parse_prepare(Benchmark* self)
 {
 	TemplateParseData* data = (TemplateParseData*)self.data;
-	data.base.count = (int)helper::helper_config_i64(self.name, "count");
-	prepare_template(&data.base);
+	long count              = helper::helper_config_i64(self.name, "count");
+
+	template_base_init(&data.base, count);
+	prepare_base(&data.base);
 }
 
 fn void template_parse_run(Benchmark* self, int iteration_id)
@@ -280,36 +269,36 @@ fn void template_parse_run(Benchmark* self, int iteration_id)
 	TemplateParseData* data = (TemplateParseData*)self.data;
 	TemplateBaseData* base  = &data.base;
 
-	if (!base.text) return;
+	String text_view = base.text.str_view();
+	if (!text_view.ptr) return;
 
-	DString result_buf;
-	defer result_buf.free();
-	result_buf.init(mem, (sz)(base.text_size * 1.5) + 1);
+	usz len = text_view.len;
 
-	usz i   = 0;
-	usz len = base.text_size;
+	base.rendered.free();
+	base.rendered = dstring::new(mem);
+	base.rendered.reserve((sz)(len + len / 2 + 1));
 
+	usz i = 0;
 	while (i < len)
 	{
-		if (i + 1 < len && base.text[i] == '{' && base.text[i + 1] == '{')
+		if (i + 1 < len && text_view.ptr[i] == '{' && text_view.ptr[i + 1] == '{')
 		{
 			usz j = i + 2;
 			while (j + 1 < len)
 			{
-				if (base.text[j] == '}' && base.text[j + 1] == '}') break;
+				if (text_view.ptr[j] == '}' && text_view.ptr[j + 1] == '}') break;
 				j++;
 			}
 
 			if (j + 1 < len)
 			{
-				usz key_len    = j - i - 2;
-				String raw_key = (String)base.text[i + 2:key_len];
-				String key     = raw_key.trim();
+				usz key_len = j - i - 2;
+				String key  = text_view[i + 2:key_len].trim();
 
 				String value = get_var(base, key);
 				if (value.len > 0)
 				{
-					result_buf.append(value);
+					base.rendered.append(value);
 				}
 
 				i = j + 2;
@@ -317,38 +306,31 @@ fn void template_parse_run(Benchmark* self, int iteration_id)
 			}
 		}
 
-		result_buf.append_char(base.text[i]);
+		base.rendered.append_char(text_view.ptr[i]);
 		i++;
 	}
 
-	if (base.rendered) mem::free(base.rendered);
-	String result = result_buf.str_view();
-	base.rendered = mem::alloc_array(char, result.len + 1);
-	mem::copy(base.rendered, (char*)result, result.len);
-	base.rendered[result.len] = 0;
-	base.rendered_size = result.len;
-	base.checksum_val += (uint)base.rendered_size;
+	base.checksum_val = base.checksum_val + (uint)base.rendered.str_view().len;
 }
 
 fn uint template_parse_checksum(Benchmark* self)
 {
 	TemplateParseData* data = (TemplateParseData*)self.data;
-	return data.base.checksum_val + helper::helper_checksum_string(((ZString)data.base.rendered).str_view());
+	String rendered         = data.base.rendered.str_view();
+	return data.base.checksum_val + helper::helper_checksum_string(rendered);
 }
 
 fn void template_parse_cleanup(Benchmark* self)
 {
 	TemplateParseData* data = (TemplateParseData*)self.data;
-	mem::free(data.base.text);
-	mem::free(data.base.rendered);
-	data.base.vars.free();
+	template_base_deinit(&data.base);
 }
 
 fn Benchmark* template_parse_create() @cname("TemplateParse_create") @export
 {
 	Benchmark* bench        = benchmark::benchmark_create("Template::Parse");
 	TemplateParseData* data = mem::new(TemplateParseData);
-	data.base.vars.init(mem);
+	*data = { };
 
 	bench.data = data;
 	bench.prepare = (PrepareFn)&template_parse_prepare;
