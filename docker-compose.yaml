@@ -5,9 +5,6 @@ x-shared: &shared
     - .:/src
   working_dir: /src
   shm_size: '4gb'
-  dns:
-    - 8.8.8.8
-    - 1.1.1.1
   deploy:
     resources:
       limits:
@@ -152,6 +149,23 @@ services:
       - ./cache/build/clang_cpp/target:/src/cpp/target
     depends_on:
       - base_clang
+
+  cppgm:
+    <<: *shared
+    image: langarena:cppgm
+    working_dir: /src/cpp
+    build:
+      dockerfile: docker/cppgm
+      args:
+        # https://github.com/vishvananda/cppgm/releases
+        version: "0.10.3"
+    volumes:
+      - .:/src
+      - ./cache/deps/cppgm/deps:/src/cpp/deps
+      - ./cache/build/cppgm/target:/src/cpp/target
+    depends_on:
+      - base_clang
+
 
   dotnet:
     <<: *shared
@@ -919,7 +933,9 @@ services:
         # https://github.com/crystal-lang/crystal/releases
         crystal_version: 1.22.2
         # https://github.com/kostya/myc/tags
-        version: "v0.11.0"
+        version: "v0.13.0"
+        # https://github.com/vishvananda/cppgm/releases
+        cppgm_version: "0.10.3"
     volumes:
       - .:/src
       - ./cache/deps/mycc/deps:/src/c/deps

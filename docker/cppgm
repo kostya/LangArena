@@ -1,0 +1,10 @@
+FROM langarena:base_clang
+
+ARG version
+
+RUN wget --progress=dot:giga -O - \
+    https://github.com/vishvananda/cppgm/releases/download/v$version/cppgm-v$version-linux-x86_64.tar.gz \
+    | tar -xz
+
+ENV PATH="/opt/cppgm-v$version-linux-x86_64/bin:$PATH"
+

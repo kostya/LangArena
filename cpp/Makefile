@@ -1,17 +1,18 @@
-CXX = g++
+CXX ?= g++
+CXX2 ?= g++
 
 CXXFLAGS_DEBUG = -Wall -Wextra -g -O0 -DDEBUG
 DEPS_CXXFLAGS_DEBUG = -g -O0 -DDEBUG
 
 CXXFLAGS_PROD = -Wall -Wextra -Wpedantic -Werror=return-type -Werror=address \
-                -O2 -DNDEBUG -fstack-protector-strong -fno-omit-frame-pointer 
+                -O2 -DNDEBUG -fstack-protector-strong -fno-omit-frame-pointer
 DEPS_CXXFLAGS_PROD = -O2 -DNDEBUG
 LDFLAGS_PROD_LINUX = -Wl,-z,relro,-z,now -Wl,--gc-sections
 LDFLAGS_PROD_MACOS =
 
 CXXFLAGS_FAST = -Wall -Wextra \
                 -O3 -march=native -mtune=native -DNDEBUG -pipe \
-                -fstack-protector -ftree-vectorize -funroll-loops 
+                -fstack-protector -ftree-vectorize -funroll-loops
 DEPS_CXXFLAGS_FAST = -O3 -march=native -DNDEBUG
 LDFLAGS_FAST = -flto=thin
 LDFLAGS_FAST_LINUX = -Wl,-O1 -Wl,--gc-sections
@@ -47,7 +48,7 @@ CXXFLAGS_PGO_GCC = -Wall -Wextra -O2 -DNDEBUG -fprofile-use -fprofile-correction
 DEPS_CXXFLAGS_PGO_GCC = -O2 -DNDEBUG -fprofile-use -fprofile-correction -fprofile-dir=$(PGO_GCC_DIR)
 LDFLAGS_PGO_GCC = -fprofile-use -fprofile-correction -fprofile-dir=$(PGO_GCC_DIR)
 
-CXXFLAGS_COMMON = -Isrc -Ideps -Ideps/base64/include -Ideps/simdjson -I/opt/homebrew/include -std=c++20 -Wno-nullability-extension -Wno-nullability-completeness
+CXXFLAGS_COMMON = -Isrc -Ideps -Ideps/base64/include -Ideps/simdjson -I/opt/homebrew/include -std=c++17 -Wno-nullability-extension -Wno-nullability-completeness
 LDFLAGS_BASE = -lpthread -lre2 -L/opt/homebrew/lib
 
 MODE ?= debug
@@ -162,7 +163,7 @@ $(DEPS_DIR):
 
 $(DEPS_DIR)/simdjson.o: deps/simdjson | $(DEPS_DIR)
 	@echo "Building simdjson with $(DEPS_CXXFLAGS)..."
-	cd deps/simdjson && $(CXX) $(DEPS_CXXFLAGS) -std=c++20 -c simdjson.cpp && cd -
+	cd deps/simdjson && $(CXX) $(DEPS_CXXFLAGS) -std=c++17 -c simdjson.cpp && cd -
 	cp deps/simdjson/simdjson.o $@
 
 $(DEPS_DIR)/libbase64.o: deps/base64 | $(DEPS_DIR)
@@ -193,7 +194,7 @@ $(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/$(SRC_DIR) deps
 
 $(TARGET): $(OBJS) $(MAIN_OBJ) $(DEPS_OBJS)
 	@echo "Linking $(TARGET)..."
-	$(CXX) $^ -o $@ $(LDFLAGS)
+	$(CXX2) $^ -o $@ $(LDFLAGS)
 
 pgo-clang-gen:
 	$(MAKE) MODE=pgo-clang-gen

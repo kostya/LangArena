@@ -22,6 +22,9 @@ else ifeq ($(BACKEND), qbe)
 else ifeq ($(BACKEND), c)
     MYCC_FLAGS_BACKEND = --backend c
     BUILD_DIR = target/mycc-c-$(MODE)-$(COMPILER)
+else ifeq ($(BACKEND), gm)
+    MYCC_FLAGS_BACKEND = --backend gm
+    BUILD_DIR = target/mycc-gm-$(MODE)-$(COMPILER)
 else
     MYCC_FLAGS_BACKEND = --backend llvm
     BUILD_DIR = target/mycc-llvm-$(MODE)-$(COMPILER)
