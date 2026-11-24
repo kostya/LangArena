@@ -296,7 +296,9 @@ Heatmap: greener = faster, redder = slower.
     desc = <<-DESC
 This table compares how concisely different programming languages express the same program.
 <br><br>
-• <strong>Boilerplate</strong> = source / gzip — lower means less redundant code<br>
+• <strong>Size</strong> = source size with stripped lines<br>
+• <strong>Gzip Size</strong> = gzipped Size<br>
+• <strong>Boilerplate</strong> = size / gzip — lower means less redundant code<br>
 • <strong>Boilerplate vs Avg</strong> = relative to average language (1.0 = average)<br>
 • <strong>Lines vs Avg</strong> = line count relative to average (1.0 = average)<br>
 • <strong>Expressiveness Score</strong> = (Boilerplate vs Avg) × (Lines vs Avg)<sup>1.5</sup> — lower is better<br>
