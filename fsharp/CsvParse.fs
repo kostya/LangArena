@@ -4,7 +4,6 @@ open System
 open System.Globalization
 open System.Text
 open CsvHelper
-open CsvHelper.Configuration
 
 type CsvParse() =
     inherit Benchmark()
@@ -29,33 +28,33 @@ type CsvParse() =
             let y = Helper.NextFloat(1.0)
 
             sb.Append($"\"point {c}\\n, \"\"{i % 100}\"\"\",") |> ignore
-            sb.Append($"{x:F10},") |> ignore
+            sb.Append(x.ToString("F10", CultureInfo.InvariantCulture)).Append(',') |> ignore
             sb.Append(',') |> ignore
-            sb.Append($"{z:F10},") |> ignore
+            sb.Append(z.ToString("F10", CultureInfo.InvariantCulture)).Append(',') |> ignore
 
             let flag = if i % 2 = 0 then "true" else "false"
             sb.Append($"\"[{flag}\\n, {i % 100}]\",") |> ignore
 
-            sb.Append($"{y:F10}\n") |> ignore
+            sb.Append(y.ToString("F10", CultureInfo.InvariantCulture)).Append('\n') |> ignore
 
         data <- sb.ToString()
 
     member private this.parsePoints(csvData: string) =
-        use reader = new System.IO.StringReader(csvData)
-
-        use csv =
-            new CsvReader(
-                reader,
-                new CsvConfiguration(CultureInfo.InvariantCulture, HasHeaderRecord = false, Mode = CsvMode.RFC4180)
+        let options =
+            CsvReaderOptions(
+                HasHeader = false,
+                Mode = CsvMode.Rfc4180,
+                Separator = Nullable(',')
             )
+
+        use csv = CsvReader.FromText(csvData, options)
 
         let points = ResizeArray()
 
         while csv.Read() do
-
-            let x = csv.GetField<float>(1)
-            let z = csv.GetField<float>(3)
-            let y = csv.GetField<float>(5)
+            let x = csv.Parse<float>(1)
+            let z = csv.Parse<float>(3)
+            let y = csv.Parse<float>(5)
             points.Add((x, y, z))
 
         points.ToArray()
@@ -63,23 +62,21 @@ type CsvParse() =
     override this.Run(iterationId: int64) =
         let points = this.parsePoints data
 
-        if points.Length = 0 then
-            ()
+        if points.Length > 0 then
+            let mutable xSum = 0.0
+            let mutable ySum = 0.0
+            let mutable zSum = 0.0
 
-        let mutable xSum = 0.0
-        let mutable ySum = 0.0
-        let mutable zSum = 0.0
+            for (x, y, z) in points do
+                xSum <- xSum + x
+                ySum <- ySum + y
+                zSum <- zSum + z
 
-        for (x, y, z) in points do
-            xSum <- xSum + x
-            ySum <- ySum + y
-            zSum <- zSum + z
+            let count = float points.Length
+            let xAvg = xSum / count
+            let yAvg = ySum / count
+            let zAvg = zSum / count
 
-        let count = float points.Length
-        let xAvg = xSum / count
-        let yAvg = ySum / count
-        let zAvg = zSum / count
-
-        result <- result + Helper.Checksum(xAvg) + Helper.Checksum(yAvg) + Helper.Checksum(zAvg)
+            result <- result + Helper.Checksum(xAvg) + Helper.Checksum(yAvg) + Helper.Checksum(zAvg)
 
     override this.Checksum = result + Helper.Checksum(data)

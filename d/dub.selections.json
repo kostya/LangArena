@@ -5,7 +5,7 @@
 		"cblas": "2.3.4",
 		"lapack": "0.6.5",
 		"lubeck": "1.5.4",
-		"mir-algorithm": "3.22.4",
+		"mir-algorithm": "3.22.5",
 		"mir-blas": "1.1.17",
 		"mir-core": "1.7.4",
 		"mir-cpuid": "1.2.11",

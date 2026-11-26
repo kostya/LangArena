@@ -3,11 +3,11 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
-  
+
  <ItemGroup>
-    <PackageReference Include="CsvHelper" Version="33.1.0" />
+    <PackageReference Include="CsvHelper" Version="34.1.0" />
   </ItemGroup>
-      
+
   <ItemGroup>
     <Compile Include="Helper.fs" />
     <Compile Include="Benchmark.fs" />
@@ -30,12 +30,12 @@
     <Compile Include="Calculator.fs" />
     <Compile Include="GameOfLife.fs" />
     <Compile Include="Maze.fs" />
-    <Compile Include="Compress.fs" />  
-    <Compile Include="Distance.fs" />    
-    <Compile Include="Words.fs" /> 
-    <Compile Include="LogParser.fs" />    
-    <Compile Include="Template.fs" /> 
-    <Compile Include="CsvParse.fs" />    
+    <Compile Include="Compress.fs" />
+    <Compile Include="Distance.fs" />
+    <Compile Include="Words.fs" />
+    <Compile Include="LogParser.fs" />
+    <Compile Include="Template.fs" />
+    <Compile Include="CsvParse.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 </Project>

@@ -3,3 +3,4 @@ FROM langarena:base
 ARG version
 RUN curl -fsSL https://install.julialang.org | sh -s -- --yes --default-channel $version
 ENV PATH=/root/.juliaup/bin:$PATH
+ENV JULIA_PKG_SERVER="https://mirrors.tuna.tsinghua.edu.cn/julia"

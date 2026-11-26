@@ -5,14 +5,14 @@ CXXFLAGS_DEBUG = -Wall -Wextra -g -O0 -DDEBUG
 DEPS_CXXFLAGS_DEBUG = -g -O0 -DDEBUG
 
 CXXFLAGS_PROD = -Wall -Wextra -Wpedantic -Werror=return-type -Werror=address \
-                -O2 -DNDEBUG -fstack-protector-strong -fno-omit-frame-pointer
+                -O2 -DNDEBUG -fno-omit-frame-pointer
 DEPS_CXXFLAGS_PROD = -O2 -DNDEBUG
 LDFLAGS_PROD_LINUX = -Wl,-z,relro,-z,now -Wl,--gc-sections
 LDFLAGS_PROD_MACOS =
 
 CXXFLAGS_FAST = -Wall -Wextra \
                 -O3 -march=native -mtune=native -DNDEBUG -pipe \
-                -fstack-protector -ftree-vectorize -funroll-loops
+                -ftree-vectorize -funroll-loops
 DEPS_CXXFLAGS_FAST = -O3 -march=native -DNDEBUG
 LDFLAGS_FAST = -flto=thin
 LDFLAGS_FAST_LINUX = -Wl,-O1 -Wl,--gc-sections
@@ -20,7 +20,7 @@ LDFLAGS_FAST_MACOS = -Wl,-dead_strip
 
 CXXFLAGS_UNSAFE = -Wall \
                   -O3 -march=native -DNDEBUG -pipe \
-                  -fno-stack-protector -fomit-frame-pointer -ffast-math \
+                  -fomit-frame-pointer -ffast-math \
                   -fvisibility=hidden \
                   -fno-common -fstrict-overflow -fno-trapping-math
 DEPS_CXXFLAGS_UNSAFE = -O3 -ffast-math -march=native -DNDEBUG -Wno-nan-infinity-disabled
@@ -145,8 +145,8 @@ all: $(TARGET)
 deps/simdjson:
 	@echo "Downloading simdjson..."
 	mkdir -p deps/simdjson
-	wget -q https://github.com/simdjson/simdjson/releases/download/v5.1.1/simdjson.h -O deps/simdjson/simdjson.h
-	wget -q https://github.com/simdjson/simdjson/releases/download/v5.1.1/simdjson.cpp -O deps/simdjson/simdjson.cpp
+	wget -q https://github.com/simdjson/simdjson/releases/download/v5.3.0/simdjson.h -O deps/simdjson/simdjson.h
+	wget -q https://github.com/simdjson/simdjson/releases/download/v5.3.0/simdjson.cpp -O deps/simdjson/simdjson.cpp
 
 deps/base64:
 	@echo "Cloning base64..."
@@ -163,7 +163,7 @@ $(DEPS_DIR):
 
 $(DEPS_DIR)/simdjson.o: deps/simdjson | $(DEPS_DIR)
 	@echo "Building simdjson with $(DEPS_CXXFLAGS)..."
-	cd deps/simdjson && $(CXX) $(DEPS_CXXFLAGS) -std=c++17 -c simdjson.cpp && cd -
+	cd deps/simdjson && $(CXX2) $(DEPS_CXXFLAGS) -std=c++17 -c simdjson.cpp && cd -
 	cp deps/simdjson/simdjson.o $@
 
 $(DEPS_DIR)/libbase64.o: deps/base64 | $(DEPS_DIR)
