@@ -282,7 +282,7 @@ Heatmap: greener = faster, redder = slower.
       lines = @j["source-lines-count"][lang]
       bcf = sz / gsz.to_f / avg_bcf
       lcf = lines / avg_lines
-      cf = bcf * (lcf ** 1.5)
+      cf = bcf * (lcf ** 1)
       pc = -((cf - 1.0) * 100).round(1)
 
       m << [_to_lang(lang), sz.round(1), gsz.round(1), lines, (sz / gsz.to_f).round(2), bcf.round(3), lcf.round(3), cf.round(3), pc]
@@ -301,7 +301,7 @@ This table compares how concisely different programming languages express the sa
 • <strong>Boilerplate</strong> = size / gzip — lower means less redundant code<br>
 • <strong>Boilerplate vs Avg</strong> = relative to average language (1.0 = average)<br>
 • <strong>Lines vs Avg</strong> = line count relative to average (1.0 = average)<br>
-• <strong>Expressiveness Score</strong> = (Boilerplate vs Avg) × (Lines vs Avg)<sup>1.5</sup> — lower is better<br>
+• <strong>Expressiveness Score</strong> = (Boilerplate vs Avg) * (Lines vs Avg) — lower is better<br>
 • <strong>Expressiveness vs Avg, %</strong> = how much better/worse than average language.<br>
 <br><br>
     DESC

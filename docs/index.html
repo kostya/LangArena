@@ -9,9 +9,9 @@
     <script src="app.js"></script>
 
     <title>LangArena: Programming Language Evaluation Suite</title>
-    <meta name="description" content="My experiment. It evaluates 27 programming languages across 50 real-world-inspired tasks using 5 metrics: runtime, runtime score, memory usage, compile time, and expressiveness. The results are aggregated to provide a rough picture of each language's performance. This is a comparative evaluation, not a race to crown the fastest language. 8/50 tests cover ecosystem capabilities JSON, CSV, Regexp - while the rest are pure algorithms.">
+    <meta name="description" content="My experiment. It evaluates 27 programming languages across 50 real-world-inspired tasks using 5 metrics: runtime, performance, memory usage, compile time, and expressiveness. The results are aggregated to provide a rough picture of each language's performance. This is a comparative evaluation, not a race to crown the fastest language. 8/50 tests cover ecosystem capabilities JSON, CSV, Regexp - while the rest are pure algorithms.">
     <link rel="canonical" href="https://kostya.github.io/LangArena/">
-    
+
     <script type="text/llms.txt">
         LLM Access Instructions.
         There is no data to parse on this page, because this site is rendered by JavaScript.
@@ -34,7 +34,7 @@
 
         <div class="stats-grid">
             <div class="stat-card">
-                <h3>Top</h3>
+                <h3>Performance</h3>
                 <ul id="main_legend_total" style="list-style: none; padding: 0; margin: 0;"></ul>
             </div>
             <div class="stat-card">
@@ -59,7 +59,7 @@
             <button class="tab" id="overview_tab" onclick="changeTab('overview_tab')">Overview</button>
             <button class="tab active" id="top_tab" onclick="changeTab('top_tab')">Summary</button>
             <button class="tab" id="runtime_tab" onclick="changeTab('runtime_tab')">Runtime</button>
-            <button class="tab" id="memory_tab_rel" onclick="changeTab('memory_tab_rel')">RtScore</button>
+            <button class="tab" id="memory_tab_rel" onclick="changeTab('memory_tab_rel')">Performance</button>
             <button class="tab" id="memory_tab" onclick="changeTab('memory_tab')">Memory</button>
             <button class="tab" id="source_tab" onclick="changeTab('source_tab')">Expressiveness</button>
             <button class="tab" id="compile_tab" onclick="changeTab('compile_tab')">Compile</button>
