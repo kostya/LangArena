@@ -3,8 +3,6 @@ module text_raytracer;
 import benchmark;
 import helper;
 import std::io;
-import std::core::mem;
-import std::core::string;
 import std::math;
 
 struct TRVector
@@ -134,17 +132,6 @@ fn void text_raytracer_prepare(Benchmark* self)
 
 	data.width = (int)helper::helper_config_i64(self.name, "w");
 	data.height = (int)helper::helper_config_i64(self.name, "h");
-
-	if (data.width <= 0)
-	{
-		data.width = 10;
-	}
-	if (data.height <= 0)
-	{
-		data.height = 10;
-	}
-
-	data.result_val = 0;
 }
 
 fn void text_raytracer_run(Benchmark* self, int iteration_id)
@@ -208,7 +195,7 @@ fn void text_raytracer_run(Benchmark* self, int iteration_id)
 				pixel = LUT[idx];
 			}
 
-			iteration_result += (uint)(char)pixel;
+			iteration_result += (uint)pixel;
 		}
 	}
 

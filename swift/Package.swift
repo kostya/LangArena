@@ -6,7 +6,7 @@ let package = Package(
   platforms: [.macOS(.v10_15)],
   dependencies: [
     .package(url: "https://github.com/swiftcsv/SwiftCSV.git", from: "0.10.0"),
-    .package(url: "https://github.com/apple/swift-collections.git", from: "1.1.0")
+    .package(url: "https://github.com/apple/swift-collections.git", from: "1.7.6")
   ],
   targets: [
     .executableTarget(

@@ -8,6 +8,10 @@ RUN wget --progress=dot:giga -O - \
 ENV PATH="/opt/nlvm-linux-$version/bin:$PATH"
 
 ARG nimversion
-RUN curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- --yes --version $nimversion
-ENV PATH=/root/.choosenim/toolchains/nim-$nimversion/bin:$PATH
+
+RUN curl -fL \
+    "https://nim-lang.org/download/nim-${nimversion}-linux_x64.tar.xz" \
+    | tar -xJ -C /opt
+
+ENV PATH="/opt/nim-${nimversion}/bin:${PATH}"
 

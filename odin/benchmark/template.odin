@@ -113,8 +113,9 @@ template_regex_run :: proc(bench: ^Benchmark, iteration_id: int) {
 		return
 	}
 
-	result := strings.builder_make(0, len(template.text))
-	defer strings.builder_destroy(&result)
+	delete(template.rendered)
+
+	result := strings.builder_make(0, len(template.text) * 2)
 
 	last_pos: int
 	start_offset: c.size_t
@@ -126,7 +127,6 @@ template_regex_run :: proc(bench: ^Benchmark, iteration_id: int) {
 		rc := pcre2_jit_match_8(t.re, subject, subject_length, start_offset, 0, t.md, nil)
 
 		if rc < 0 {
-			if rc == PCRE2_ERROR_NOMATCH do break
 			break
 		}
 
@@ -158,8 +158,7 @@ template_regex_run :: proc(bench: ^Benchmark, iteration_id: int) {
 		strings.write_string(&result, template.text[last_pos:])
 	}
 
-	delete(template.rendered)
-	template.rendered = strings.clone(strings.to_string(result))
+	template.rendered = strings.to_string(result)
 	template.checksum += u32(len(template.rendered))
 }
 
@@ -207,8 +206,9 @@ template_parse_run :: proc(bench: ^Benchmark, iteration_id: int) {
 	t := cast(^TemplateParse)bench
 	template := &t.template
 
+	delete(template.rendered)
+
 	result := strings.builder_make(0, int(f64(len(template.text)) * 1.5))
-	defer strings.builder_destroy(&result)
 
 	i := 0
 	text := template.text
@@ -240,8 +240,7 @@ template_parse_run :: proc(bench: ^Benchmark, iteration_id: int) {
 		i += 1
 	}
 
-	delete(template.rendered)
-	template.rendered = strings.clone(strings.to_string(result))
+	template.rendered = strings.to_string(result)
 	template.checksum += u32(len(template.rendered))
 }
 

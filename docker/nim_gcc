@@ -1,5 +1,9 @@
 FROM langarena:base_gcc
 
 ARG version
-RUN curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- --yes --version $version
-ENV PATH=/root/.choosenim/toolchains/nim-$version/bin:$PATH
+
+RUN curl -fL \
+    "https://nim-lang.org/download/nim-${version}-linux_x64.tar.xz" \
+    | tar -xJ -C /opt
+
+ENV PATH="/opt/nim-${version}/bin:${PATH}"

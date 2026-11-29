@@ -143,6 +143,7 @@ pub struct GraphDfs: Bench {
     fn checksum(&self) -> u32 { self.base.result }
 }
 
+#[derive(PartialOrd, Ord)]
 struct Node {
     f_score: i64
     vertex: i64

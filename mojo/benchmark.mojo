@@ -20,7 +20,6 @@ struct Config(Copyable):
             var data = loads(raw)
             self.entries = [ConfigEntry(item^) for item in data]
 
-
     def _get_field(
         self, class_name: String, field_name: String
     ) raises -> Value:

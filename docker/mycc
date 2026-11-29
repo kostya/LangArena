@@ -9,23 +9,26 @@ RUN if [ "$arch" = "amd64" ] || [ "$arch" = "" ]; then export ARCH="linux-x86_64
 RUN ln -sf /opt/crystal-$crystal_version-1/bin/crystal /usr/local/bin/crystal
 ENV PATH="/opt/crystal-$crystal_version-1/bin:${PATH}"
 
-ARG version
-RUN git clone https://github.com/kostya/myc.git \
-	&& cd myc && git reset --hard $version
+RUN git clone https://github.com/kostya/myc.git
 
 RUN cd /opt/myc && git clone https://github.com/kostya/qbe.git plugins/qbe \
 	&& cd plugins/qbe && make 
 
-RUN cd /opt/myc \
-	&& crystal build src/cli/c.cr --release -o myc-c \
-	&& crystal build src/cli/llvm.cr --release -o myc-llvm \
-	&& crystal build src/cli/qbe.cr --release -o myc-qbe
+ARG cppgm_version
+RUN mkdir -p /opt/myc/plugins/cppgm && wget -qO- https://github.com/vishvananda/cppgm/releases/download/v$cppgm_version/cppgm-v$cppgm_version-linux-x86_64.tar.gz | tar -xz -C /opt/myc/plugins/cppgm --strip-components=1
+
+ENV PATH="/opt/myc/plugins/cppgm/bin:$PATH"
 
 ENV LD_LIBRARY_PATH=/opt/llvm/lib:$LD_LIBRARY_PATH
 ENV LLVM_CONFIG=/opt/llvm/bin/llvm-config
 
+ARG version
+RUN cd /opt/myc \
+	&& git fetch \
+	&& git checkout $version
+
 RUN cd /opt/myc \
 	&& shards install \
-	&& crystal build src/cli/mycc.cr -o ./mycc
+	&& crystal build src/cli/mycc.cr --release -o ./mycc
 
 ENV PATH=/opt/myc:$PATH

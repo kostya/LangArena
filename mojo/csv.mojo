@@ -2,6 +2,7 @@ from mojo_csv import CsvReader
 from helper import Helper
 from benchmark import Benchmark, Config
 
+
 @fieldwise_init
 struct CsvPoint(Copyable):
     var x: Float64

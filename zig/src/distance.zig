@@ -83,7 +83,7 @@ pub const Jaro = struct {
         return pairs;
     }
 
-    fn jaroCalc(s1: []const u8, s2: []const u8) f64 {
+    fn jaroCalc(allocator: std.mem.Allocator, s1: []const u8, s2: []const u8) f64 {
         const len1 = s1.len;
         const len2 = s2.len;
 
@@ -93,11 +93,14 @@ pub const Jaro = struct {
         if (match_dist < 0) match_dist = 0;
         const match_dist_usize = @as(usize, @intCast(match_dist));
 
-        var s1_matches: [1024]bool = undefined;
-        var s2_matches: [1024]bool = undefined;
+        const s1_matches = allocator.alloc(bool, len1) catch return 0.0;
+        defer allocator.free(s1_matches);
 
-        @memset(s1_matches[0..len1], false);
-        @memset(s2_matches[0..len2], false);
+        const s2_matches = allocator.alloc(bool, len2) catch return 0.0;
+        defer allocator.free(s2_matches);
+
+        @memset(s1_matches, false);
+        @memset(s2_matches, false);
 
         var matches: usize = 0;
         for (0..len1) |i| {
@@ -151,7 +154,7 @@ pub const Jaro = struct {
         _ = iteration_id;
 
         for (self.pairs) |pair| {
-            const val = jaroCalc(pair.s1, pair.s2) * 1000.0;
+            const val = jaroCalc(self.allocator, pair.s1, pair.s2) * 1000.0;
             self.result_val +|= @as(u32, @intFromFloat(@floor(val)));
         }
     }

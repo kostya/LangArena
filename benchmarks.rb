@@ -122,7 +122,6 @@ def check_source_files(verbose = false)
       files.each { |f| puts "  #{f}" }
     end
     
-    total_bytes = 0
     content = ''
     
     files.each do |file|
@@ -130,27 +129,24 @@ def check_source_files(verbose = false)
       begin
         data = File.read(full_path, mode: 'rb')
         RECOMPILE_MARKER_FILES[lang] = full_path if data.include?(RECOMPILE_MARKER_0) && !RECOMPILE_MARKER_FILES[lang]
-        total_bytes += data.bytesize
         content << data
       rescue => e
       end
     end
     
-    source_kb = total_bytes / 1024.0
-    gzip_kb = if content.empty?
-      0
-    else
-      Zlib.gzip(content).bytesize / 1024.0
-    end
-    
+    content = content.split("\n", -1).map(&:strip).join("\n")
+
+    source_kb = content.bytesize / 1024.0
+    gzip_kb = Zlib.gzip(content).bytesize / 1024.0
+
     results[lang] = {
       "files" => files,
       "source_kb" => source_kb.round(2),
       "gzip_kb" => gzip_kb.round(2),
-      "lines" => content.split("\n").size
+      "lines" => content.split("\n", -1).size
     }
     
-    puts "Language: #{lang}, Files: #{files.size}, Source: #{source_kb.round(1)}KB, Gzip: #{gzip_kb.round(1)}KB, Boilerplace: #{(source_kb / gzip_kb).round(1)}, Lines: #{content.split("\n").size}"
+    puts "Language: #{lang}, Files: #{files.size}, Source: #{source_kb.round(1)}KB, Gzip: #{gzip_kb.round(1)}KB, Boilerplate: #{(source_kb / gzip_kb).round(1)}, Lines: #{content.split("\n").size}"
   end
 
   RESULTS["source-size-kb"] = results.transform_values { |data| data["source_kb"] }
@@ -379,17 +375,18 @@ RUNS = [
     deps_cmd: "make -f Makefile_mycc deps",
   ),
 
-  Run.new(
-    name: "C/mycc/QBE/Final", 
-    build_cmd: "make -f Makefile_mycc BACKEND=qbe MODE=final -j",
-    binary_name: "./target/mycc-qbe-final-gcc/benchmark",
-    run_cmd: "./target/mycc-qbe-final-gcc/benchmark", 
-    version_cmd: "mycc --backend qbe --version",
-    dir: "/src/c",
-    container: "mycc",
-    group: :hack,
-    deps_cmd: "make -f Makefile_mycc deps",
-  ),
+  # No used
+  # Run.new(
+  #   name: "C/mycc/QBE/Final", 
+  #   build_cmd: "make -f Makefile_mycc BACKEND=qbe MODE=final -j",
+  #   binary_name: "./target/mycc-qbe-final-gcc/benchmark",
+  #   run_cmd: "./target/mycc-qbe-final-gcc/benchmark", 
+  #   version_cmd: "mycc --backend qbe --version",
+  #   dir: "/src/c",
+  #   container: "mycc",
+  #   group: :hack,
+  #   deps_cmd: "make -f Makefile_mycc deps",
+  # ),
 
   Run.new(
     name: "C/mycc/C-Clang/Final", 
@@ -397,6 +394,30 @@ RUNS = [
     binary_name: "./target/mycc-c-final-clang/benchmark",
     run_cmd: "./target/mycc-c-final-clang/benchmark", 
     version_cmd: "mycc --backend c --version",
+    dir: "/src/c",
+    container: "mycc",
+    group: :hack,
+    deps_cmd: "make -f Makefile_mycc deps",
+  ),
+
+  Run.new(
+    name: "C/mycc/GM", 
+    build_cmd: "make -f Makefile_mycc BACKEND=gm -j",
+    binary_name: "./target/mycc-gm-default-gcc/benchmark",
+    run_cmd: "./target/mycc-gm-default-gcc/benchmark", 
+    version_cmd: "mycc --backend gm --version",
+    dir: "/src/c",
+    container: "mycc",
+    group: :hack,
+    deps_cmd: "make -f Makefile_mycc deps",
+  ),
+
+  Run.new(
+    name: "C/mycc/GM/Final", 
+    build_cmd: "make -f Makefile_mycc BACKEND=gm MODE=final -j",
+    binary_name: "./target/mycc-gm-final-gcc/benchmark",
+    run_cmd: "./target/mycc-gm-final-gcc/benchmark", 
+    version_cmd: "mycc --backend gm --version",
     dir: "/src/c",
     container: "mycc",
     group: :hack,
@@ -414,6 +435,7 @@ RUNS = [
     group: :hack,
     deps_cmd: "make -f Makefile_cproc deps",
   ),
+
 
   # ======================================= C PGO ======================================================
 
@@ -587,6 +609,31 @@ RUNS = [
     group: :hack,
     deps_cmd: "make deps",
   ),
+
+  Run.new(
+    name: "C++/CppGM",
+    build_cmd: "make -j prod CXX=cppgm",
+    binary_name: "./target/prod/benchmark",
+    run_cmd: "./target/prod/benchmark", 
+    version_cmd: "cppgm --version",
+    dir: "/src/cpp",
+    container: "cppgm",
+    group: :hack,
+    deps_cmd: "make deps",
+  ),
+
+  Run.new(
+    name: "C++/CppGM/Fast",
+    build_cmd: "make -j fast CXX=cppgm",
+    binary_name: "./target/fast/benchmark",
+    run_cmd: "./target/fast/benchmark", 
+    version_cmd: "cppgm --version",
+    dir: "/src/cpp",
+    container: "cppgm",
+    group: :hack,
+    deps_cmd: "make deps",
+  ),
+
 
   # ======================================= Goose ======================================================
 

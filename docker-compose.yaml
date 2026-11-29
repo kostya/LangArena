@@ -5,9 +5,6 @@ x-shared: &shared
     - .:/src
   working_dir: /src
   shm_size: '4gb'
-  dns:
-    - 8.8.8.8
-    - 1.1.1.1
   deploy:
     resources:
       limits:
@@ -31,7 +28,7 @@ services:
       dockerfile: docker/crystal
       args:
         # https://github.com/crystal-lang/crystal/releases
-        version: 1.22.2
+        version: 1.22.3
     volumes:
       - .:/src
 
@@ -52,7 +49,7 @@ services:
       dockerfile: docker/rust
       args:
         # https://github.com/rust-lang/rust/releases/
-        version: 1.99.1
+        version: 1.100.1
     volumes:
       - .:/src
 
@@ -91,7 +88,7 @@ services:
       dockerfile: docker/zig
       args:
         # https://ziglang.org/download/
-        version: 0.17.0
+        version: 0.17.1
     volumes:
       - .:/src
 
@@ -119,7 +116,7 @@ services:
       dockerfile: docker/base_clang
       args:
         # https://github.com/llvm/llvm-project/releases
-        version: "23.1.4"
+        version: "23.1.6"
     depends_on:
       - base
 
@@ -153,6 +150,23 @@ services:
     depends_on:
       - base_clang
 
+  cppgm:
+    <<: *shared
+    image: langarena:cppgm
+    working_dir: /src/cpp
+    build:
+      dockerfile: docker/cppgm
+      args:
+        # https://github.com/vishvananda/cppgm/releases
+        version: "0.13.0"
+    volumes:
+      - .:/src
+      - ./cache/deps/cppgm/deps:/src/cpp/deps
+      - ./cache/build/cppgm/target:/src/cpp/target
+    depends_on:
+      - base_clang
+
+
   dotnet:
     <<: *shared
     image: langarena:dotnet
@@ -161,7 +175,7 @@ services:
       dockerfile: docker/dotnet
       args:
         # https://dotnet.microsoft.com/en-us/download/dotnet
-        version: "11.0.100-rc.3.26522.148"
+        version: "11.0.100"
     volumes:
       - .:/src
 
@@ -266,7 +280,7 @@ services:
       dockerfile: docker/golang
       args:
         # https://go.dev/dl/
-        version: "1.27.3"
+        version: "1.27.4"
     volumes:
       - .:/src
 
@@ -290,7 +304,7 @@ services:
       dockerfile: docker/swift
       args:
         # https://github.com/swiftlang/swift/releases
-        version: "6.4.2"
+        version: "6.4.3"
     volumes:
       - .:/src
       - ./cache/deps/swift/package-cache:/root/.swiftpm/package-cache
@@ -322,7 +336,7 @@ services:
         # https://www.java.com/releases/
         version: "27"
         # https://maven.apache.org/download.cgi
-        mavenversion: 3.10.0
+        mavenversion: 3.10.2
     volumes:
       - .:/src
 
@@ -342,9 +356,9 @@ services:
       dockerfile: docker/java_ea
       args:
         # https://jdk.java.net/28/
-        url: "https://download.java.net/java/early_access/jdk28/22/GPL/openjdk-28-ea+22_linux-x64_bin.tar.gz"
+        url: "https://download.java.net/java/early_access/jdk28/25/GPL/openjdk-28-ea+25_linux-x64_bin.tar.gz"
         # https://maven.apache.org/download.cgi
-        mavenversion: 3.10.0
+        mavenversion: 3.10.2
     volumes:
       - .:/src
 
@@ -366,7 +380,7 @@ services:
         # https://kotlinlang.org/docs/releases.html
         version: "2.4.21"
         # https://gradle.org/releases/
-        gradleversion: 9.8.2
+        gradleversion: 9.9.3
     volumes:
       - .:/src
 
@@ -390,11 +404,11 @@ services:
       dockerfile: docker/graalvm
       args:
         # https://github.com/graalvm/graalvm-ce-builds/releases
-        graal_version: "25.5.5.0.3"
-        jdk_version: "25.0.5.0.3"
-        iversion: "25i5"
+        graal_version: "25.6.5.1"
+        jdk_version: "25.0.5.1"
+        iversion: "25i6"
         # https://maven.apache.org/download.cgi
-        mavenversion: 3.10.0
+        mavenversion: 3.10.2
     volumes:
       - .:/src
 
@@ -416,7 +430,7 @@ services:
         # https://kotlinlang.org/docs/releases.html
         version: "2.4.21"
         # https://gradle.org/releases/
-        gradleversion: 9.8.2
+        gradleversion: 9.9.3
     volumes:
       - .:/src
 
@@ -485,7 +499,7 @@ services:
       dockerfile: docker/typescript-bun
       args:
         # https://bun.com/
-        version: "1.4.4"
+        version: "1.4.5"
     volumes:
       - .:/src
 
@@ -611,7 +625,7 @@ services:
       dockerfile: docker/gossamer
       args:
         # https://github.com/gossamer-lang/gossamer/releases
-        version: "0.82.2"
+        version: "0.85.0"
     volumes:
       - .:/src
       - ./cache/build/gossamer/target:/src/gossamer/target
@@ -627,7 +641,7 @@ services:
       dockerfile: docker/goose_clang
       args:
         # https://github.com/aardappel/goose/commits/master
-        version: "369c7a2cfca74bfcee60379727e8bdfd83da2d75"
+        version: "dc9466d79005a94c0d548b2ed2f25304f0d4c0e2"
     volumes:
       - .:/src
       - ./cache/build/goose_clang/target:/src/goose/target
@@ -642,7 +656,7 @@ services:
       dockerfile: docker/goose_gcc
       args:
         # https://github.com/aardappel/goose/commits/master
-        version: "369c7a2cfca74bfcee60379727e8bdfd83da2d75"
+        version: "dc9466d79005a94c0d548b2ed2f25304f0d4c0e2"
     volumes:
       - .:/src
       - ./cache/build/goose_gcc/target:/src/goose/target
@@ -656,8 +670,8 @@ services:
     build:
       dockerfile: docker/goose_go
       args:
-        # https://github.com/robtandy/goose.go
-        version: "5a5ba602518a2b73e2e3fad144ebd292b9564d11"
+        # https://github.com/robtandy/goose.go/commits/main/
+        version: "5fab1cb622c7e37ec416fb7a161c13f077c53068"
     volumes:
       - .:/src
       - ./cache/build/goose_go/target:/src/goose/target
@@ -681,7 +695,7 @@ services:
       dockerfile: docker/julia
       args:
         # https://github.com/JuliaLang/julia/releases
-        version: "1.13.3"
+        version: "1.13.4"
     volumes:
       - .:/src
 
@@ -707,7 +721,7 @@ services:
       dockerfile: docker/nim_gcc
       args:
         # https://nim-lang.org
-        version: "2.4.0"
+        version: "2.4.2"
     volumes:
       - .:/src
 
@@ -732,7 +746,7 @@ services:
       dockerfile: docker/nim_clang
       args:
         # https://nim-lang.org
-        version: "2.4.0"
+        version: "2.4.2"
     volumes:
       - .:/src
 
@@ -759,7 +773,7 @@ services:
       args:
         # https://github.com/arnetheduck/nlvm/releases/tag/continuous
         version: "40d7339"
-        nimversion: "2.4.0"
+        nimversion: "2.4.2"
     volumes:
       - .:/src
 
@@ -785,7 +799,7 @@ services:
       dockerfile: docker/dart
       args:
         # https://dart.dev/get-dart/archive#stable-channel
-        version: "3.13.7"
+        version: "3.14.1"
     volumes:
       - .:/src
 
@@ -841,7 +855,7 @@ services:
       dockerfile: docker/c3
       args:
         # https://github.com/c3lang/c3c/releases
-        version: "0.8.5_1"
+        version: "0.8.6"
     volumes:
       - .:/src      
       - ./cache/build/c3/build:/src/c3/build
@@ -856,9 +870,9 @@ services:
       dockerfile: docker/scala
       args:
         # https://www.scala-lang.org/download/
-        version: "3.10.0"
+        version: "3.10.1"
         # https://github.com/sbt/sbt/releases
-        sbtversion: "2.0.12"
+        sbtversion: "2.1.1"
     volumes:
       - .:/src
 
@@ -880,9 +894,9 @@ services:
       dockerfile: docker/scala-graalvm
       args:
         # https://www.scala-lang.org/download/
-        version: "3.10.0"
+        version: "3.10.1"
         # https://github.com/sbt/sbt/releases
-        sbtversion: "2.0.12"
+        sbtversion: "2.1.1"
     volumes:
       - .:/src
 
@@ -917,9 +931,11 @@ services:
       dockerfile: docker/mycc
       args:
         # https://github.com/crystal-lang/crystal/releases
-        crystal_version: 1.22.2
+        crystal_version: 1.22.3
         # https://github.com/kostya/myc/tags
-        version: "v0.11.0"
+        version: "v0.13.0"
+        # https://github.com/vishvananda/cppgm/releases
+        cppgm_version: "0.13.0"
     volumes:
       - .:/src
       - ./cache/deps/mycc/deps:/src/c/deps
@@ -959,7 +975,7 @@ services:
       dockerfile: docker/ruby4
       args:
         # https://www.ruby-lang.org/ru/downloads/releases/
-        version: "4.0.9"
+        version: "4.0.10"
     depends_on:
       - rust
   
@@ -1007,7 +1023,7 @@ services:
       dockerfile: docker/spinel_clang
       args:
         # https://github.com/matz/spinel
-        version: "d9d4b0e7e8f24ad23bd58ca0bd40a22381ae35bc"
+        version: "dd5235d4c190de5bf11c5104e7a0ad1e65b55a4d"
     volumes:
       - .:/src
       - ./cache/build/spinel_clang/target:/src/ruby/target
@@ -1022,7 +1038,7 @@ services:
   #     dockerfile: docker/spinel_gcc
   #     args:
   #       # https://github.com/matz/spinel
-  #       version: "d9d4b0e7e8f24ad23bd58ca0bd40a22381ae35bc"
+  #       version: "dd5235d4c190de5bf11c5104e7a0ad1e65b55a4d"
   #     volumes:
   #     - .:/src
   #     - ./cache/build/spinel_gcc/target:/src/ruby/target

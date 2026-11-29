@@ -51,7 +51,7 @@ pub const TemplateBase = struct {
     count: i64,
     checksum: u32,
     text: []u8,
-    rendered: []u8,
+    rendered: std.ArrayList(u8),
     vars: std.StringHashMap([]const u8),
     arena: std.heap.ArenaAllocator,
     allocator: std.mem.Allocator,
@@ -64,7 +64,7 @@ pub const TemplateBase = struct {
             .count = count,
             .checksum = 0,
             .text = &.{},
-            .rendered = &.{},
+            .rendered = std.ArrayList(u8).empty,
             .vars = std.StringHashMap([]const u8).init(arena.allocator()),
             .arena = arena,
             .allocator = allocator,
@@ -73,7 +73,7 @@ pub const TemplateBase = struct {
 
     pub fn deinit(self: *TemplateBase) void {
         self.allocator.free(self.text);
-        self.allocator.free(self.rendered);
+        self.rendered.deinit(self.allocator);
         self.arena.deinit();
     }
 };
@@ -231,8 +231,10 @@ pub const TemplateRegex = struct {
         const re = self.re orelse return;
         const md = self.md orelse return;
 
-        var result = std.ArrayList(u8).empty;
-        defer result.deinit(allocator);
+        base.rendered.deinit(allocator);
+
+        base.rendered = std.ArrayList(u8).empty;
+        base.rendered.ensureTotalCapacity(allocator, text.len * 2) catch {};
 
         var last_pos: usize = 0;
         var start_offset: usize = 0;
@@ -250,17 +252,14 @@ pub const TemplateRegex = struct {
                 null,
             );
 
-            if (rc < 0) {
-                if (rc == PCRE2_ERROR_NOMATCH) break;
-                break;
-            }
+            if (rc < 0) break;
 
             const ovector = pcre2_get_ovector_pointer_8(md);
             const match_start = ovector[0];
             const match_end = ovector[1];
 
             if (match_start > last_pos) {
-                result.appendSlice(allocator, text[last_pos..match_start]) catch {};
+                base.rendered.appendSlice(allocator, text[last_pos..match_start]) catch {};
             }
 
             const key_start = ovector[2];
@@ -271,29 +270,27 @@ pub const TemplateRegex = struct {
                 const trimmed = std.mem.trim(u8, key, " ");
 
                 if (vars.get(trimmed)) |value| {
-                    result.appendSlice(allocator, value) catch {};
+                    base.rendered.appendSlice(allocator, value) catch {};
                 }
             }
 
             last_pos = match_end;
             start_offset = match_end;
+
+            if (start_offset >= subject_length) break;
         }
 
         if (last_pos < text.len) {
-            result.appendSlice(allocator, text[last_pos..]) catch {};
+            base.rendered.appendSlice(allocator, text[last_pos..]) catch {};
         }
 
-        if (base.rendered.len > 0) {
-            allocator.free(base.rendered);
-        }
-        base.rendered = result.toOwnedSlice(allocator) catch &.{};
-        base.checksum +|= @as(u32, @intCast(base.rendered.len));
+        base.checksum +|= @as(u32, @intCast(base.rendered.items.len));
     }
 
     fn checksumImpl(ptr: *anyopaque) u32 {
         const self: *TemplateRegex = @ptrCast(@alignCast(ptr));
         const base = &self.base;
-        return base.checksum + self.helper.checksumBytes(base.rendered);
+        return base.checksum + self.helper.checksumBytes(base.rendered.items);
     }
 
     fn deinitImpl(ptr: *anyopaque) void {
@@ -352,10 +349,13 @@ pub const TemplateParse = struct {
         const vars = base.vars;
         const len = text.len;
 
-        var result = std.ArrayList(u8).empty;
-        defer result.deinit(allocator);
+        base.rendered.deinit(allocator);
 
-        result.ensureTotalCapacity(allocator, @as(usize, @intFromFloat(@as(f64, @floatFromInt(len)) * 1.5))) catch {};
+        base.rendered = std.ArrayList(u8).empty;
+        base.rendered.ensureTotalCapacity(
+            allocator,
+            @as(usize, @intFromFloat(@as(f64, @floatFromInt(len)) * 1.5)),
+        ) catch {};
 
         var i: usize = 0;
         while (i < len) {
@@ -373,28 +373,24 @@ pub const TemplateParse = struct {
                     const trimmed = std.mem.trim(u8, key, " ");
 
                     if (vars.get(trimmed)) |value| {
-                        result.appendSlice(allocator, value) catch {};
+                        base.rendered.appendSlice(allocator, value) catch {};
                     }
                     i = j + 2;
                     continue;
                 }
             }
 
-            result.append(allocator, text[i]) catch {};
+            base.rendered.append(allocator, text[i]) catch {};
             i += 1;
         }
 
-        if (base.rendered.len > 0) {
-            allocator.free(base.rendered);
-        }
-        base.rendered = result.toOwnedSlice(allocator) catch &.{};
-        base.checksum +|= @as(u32, @intCast(base.rendered.len));
+        base.checksum +|= @as(u32, @intCast(base.rendered.items.len));
     }
 
     fn checksumImpl(ptr: *anyopaque) u32 {
         const self: *TemplateParse = @ptrCast(@alignCast(ptr));
         const base = &self.base;
-        return base.checksum + self.helper.checksumBytes(base.rendered);
+        return base.checksum + self.helper.checksumBytes(base.rendered.items);
     }
 
     fn deinitImpl(ptr: *anyopaque) void {
