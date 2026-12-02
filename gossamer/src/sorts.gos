@@ -45,10 +45,7 @@ pub struct SortQuick: Bench {
 
     pub fn new(cfg: Config) -> SortQuick { SortQuick { inner: SortData::new(cfg) } }
 
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.inner.rng.reset()
-    }
+    fn reset(&mut self) { self.inner.rng.reset() }
 
     fn run(&mut self, _: i64) {
         self.inner.sample(self.inner.data)
@@ -98,10 +95,7 @@ pub struct SortMerge: Bench {
 
     pub fn new(cfg: Config) -> SortMerge { SortMerge { inner: SortData::new(cfg) } }
 
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.inner.rng.reset()
-    }
+    fn reset(&mut self) { self.inner.rng.reset() }
 
     fn run(&mut self, _: i64) {
         self.inner.sample(self.inner.data)
@@ -119,10 +113,7 @@ pub struct SortSelf: Bench {
 
     pub fn new(cfg: Config) -> SortSelf { SortSelf { inner: SortData::new(cfg) } }
 
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.inner.rng.reset()
-    }
+    fn reset(&mut self) { self.inner.rng.reset() }
 
     fn run(&mut self, _: i64) {
         self.inner.sample(self.inner.data)

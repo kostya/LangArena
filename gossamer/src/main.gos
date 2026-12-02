@@ -17,6 +17,7 @@ fn run<B: Bench>(make: Fn(Config) -> B, cfg: Config) -> (f64, bool) {
     let mut b = make(cfg)
     b.prepare()
     b.warmup(cfg.warmup_iterations())
+    b.reset()
 
     print("{}: ", cfg.name)
     io::stdout().flush()

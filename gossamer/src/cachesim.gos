@@ -121,10 +121,7 @@ pub struct CacheSimulation: Bench {
         self.misses = 0
     }
 
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.rng.reset()
-    }
+    fn reset(&mut self) { self.rng.reset() }
 
     fn run(&mut self, iteration_id: i64) {
         for _ in 0..1000 {
