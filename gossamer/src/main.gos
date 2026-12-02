@@ -1,4 +1,4 @@
-use {std::{env, fs, io, process, time}, bench::Bench, config::Config
+use {std::{env, errors, fs, io, process, time}, bench::Bench, config::Config
     base64bench::{Base64Decode, Base64Encode}, binarytrees::{BinarytreesArena, BinarytreesObj}
     brainfuck::{BrainfuckArray, BrainfuckRecursion}
     bufferhash::{BufferHashCrc32, BufferHashSha256}, cachesim::CacheSimulation
@@ -8,24 +8,26 @@ use {std::{env, fs, io, process, time}, bench::Bench, config::Config
     csvbench::CsvParse, distance::{Jaro, NGram}, gameoflife::GameOfLife
     graph::{GraphAStar, GraphBfs, GraphDfs}
     jsonbench::{JsonGenerate, JsonParseDom, JsonParseMapping}, logparser::LogParser
-    matmul::{MatmulSingle, MatmulT16, MatmulT4, MatmulT8}
+    matmul::Matmul
     maze::{MazeAStar, MazeBfs, MazeGenerator}, neuralnet::NeuralNet, raytracer::TextRaytracer
     sieve::Sieve, sorts::{SortMerge, SortQuick, SortSelf}, template::{TemplateParse, TemplateRegex}
     words::Words}
 
-fn execute<B: Bench>(mut b: B, cfg: Config, name: String) -> (f64, bool) {
+fn run<B: Bench>(make: Fn(Config) -> B, cfg: Config) -> (f64, bool) {
+    let mut b = make(cfg)
     b.prepare()
-    b.warmup(cfg.warmup_iterations(name))
+    b.warmup(cfg.warmup_iterations())
+    b.reset()
 
-    print("{}: ", name)
+    print("{}: ", cfg.name)
     io::stdout().flush()
 
     let start = time::monotonic_nanos()
-    for i in 0..cfg.iterations(name) { b.run(i) }
+    for i in 0..cfg.iterations() { b.run(i) }
     let elapsed = (time::monotonic_nanos() - start) as f64 / 1_000_000_000.0
 
     let actual = b.checksum()
-    let expected = cfg.int(name, "checksum") as% u32
+    let expected = cfg.int("checksum") as% u32
     if actual == expected {
         print("OK ")
     } else {
@@ -35,75 +37,69 @@ fn execute<B: Bench>(mut b: B, cfg: Config, name: String) -> (f64, bool) {
     (elapsed, actual == expected)
 }
 
-fn dispatch(cfg: Config, name: String) -> Option<(f64, bool)> {
-    match name {
-        "Binarytrees::Obj" => Some(execute(BinarytreesObj::new(cfg), cfg, name))
-        "Binarytrees::Arena" => Some(execute(BinarytreesArena::new(cfg), cfg, name))
-        "Brainfuck::Array" => Some(execute(BrainfuckArray::new(cfg), cfg, name))
-        "Brainfuck::Recursion" => Some(execute(BrainfuckRecursion::new(cfg), cfg, name))
-        "Matmul::Single" => Some(execute(MatmulSingle::new(cfg), cfg, name))
-        "Matmul::T4" => Some(execute(MatmulT4::new(cfg), cfg, name))
-        "Matmul::T8" => Some(execute(MatmulT8::new(cfg), cfg, name))
-        "Matmul::T16" => Some(execute(MatmulT16::new(cfg), cfg, name))
-        "Base64::Encode" => Some(execute(Base64Encode::new(cfg), cfg, name))
-        "Base64::Decode" => Some(execute(Base64Decode::new(cfg), cfg, name))
-        "Json::Generate" => Some(execute(JsonGenerate::new(cfg), cfg, name))
-        "Json::ParseDom" => Some(execute(JsonParseDom::new(cfg), cfg, name))
-        "Json::ParseMapping" => Some(execute(JsonParseMapping::new(cfg), cfg, name))
-        "CSV::Parse" => Some(execute(CsvParse::new(cfg), cfg, name))
-        "Etc::Sieve" => Some(execute(Sieve::new(cfg), cfg, name))
-        "Etc::TextRaytracer" => Some(execute(TextRaytracer::new(cfg), cfg, name))
-        "Etc::NeuralNet" => Some(execute(NeuralNet::new(cfg), cfg, name))
-        "Etc::CacheSimulation" => Some(execute(CacheSimulation::new(cfg), cfg, name))
-        "Etc::GameOfLife" => Some(execute(GameOfLife::new(cfg), cfg, name))
-        "Etc::Words" => Some(execute(Words::new(cfg), cfg, name))
-        "Etc::LogParser" => Some(execute(LogParser::new(cfg), cfg, name))
-        "Template::Regex" => Some(execute(TemplateRegex::new(cfg), cfg, name))
-        "Template::Parse" => Some(execute(TemplateParse::new(cfg), cfg, name))
-        "Sort::Quick" => Some(execute(SortQuick::new(cfg), cfg, name))
-        "Sort::Merge" => Some(execute(SortMerge::new(cfg), cfg, name))
-        "Sort::Self" => Some(execute(SortSelf::new(cfg), cfg, name))
-        "Graph::BFS" => Some(execute(GraphBfs::new(cfg), cfg, name))
-        "Graph::DFS" => Some(execute(GraphDfs::new(cfg), cfg, name))
-        "Graph::AStar" => Some(execute(GraphAStar::new(cfg), cfg, name))
-        "Hash::SHA256" => Some(execute(BufferHashSha256::new(cfg), cfg, name))
-        "Hash::CRC32" => Some(execute(BufferHashCrc32::new(cfg), cfg, name))
-        "Calculator::Ast" => Some(execute(CalculatorAst::new(cfg), cfg, name))
-        "Calculator::Interpreter" => Some(execute(CalculatorInterpreter::new(cfg), cfg, name))
-        "Maze::Generator" => Some(execute(MazeGenerator::new(cfg), cfg, name))
-        "Maze::BFS" => Some(execute(MazeBfs::new(cfg), cfg, name))
-        "Maze::AStar" => Some(execute(MazeAStar::new(cfg), cfg, name))
-        "CLBG::Fannkuchredux" => Some(execute(Fannkuchredux::new(cfg), cfg, name))
-        "CLBG::Mandelbrot" => Some(execute(Mandelbrot::new(cfg), cfg, name))
-        "CLBG::Nbody" => Some(execute(Nbody::new(cfg), cfg, name))
-        "CLBG::Spectralnorm" => Some(execute(Spectralnorm::new(cfg), cfg, name))
-        "Compress::BWTEncode" => Some(execute(BwtEncode::new(cfg), cfg, name))
-        "Compress::BWTDecode" => Some(execute(BwtDecode::new(cfg), cfg, name))
-        "Compress::HuffEncode" => Some(execute(HuffEncode::new(cfg), cfg, name))
-        "Compress::HuffDecode" => Some(execute(HuffDecode::new(cfg), cfg, name))
-        "Compress::ArithEncode" => Some(execute(ArithEncode::new(cfg), cfg, name))
-        "Compress::ArithDecode" => Some(execute(ArithDecode::new(cfg), cfg, name))
-        "Compress::LZWEncode" => Some(execute(LzwEncode::new(cfg), cfg, name))
-        "Compress::LZWDecode" => Some(execute(LzwDecode::new(cfg), cfg, name))
-        "Distance::Jaro" => Some(execute(Jaro::new(cfg), cfg, name))
-        "Distance::NGram" => Some(execute(NGram::new(cfg), cfg, name))
-        _ => None
-    }
+fn dispatch(cfg: Config) -> Option<(f64, bool)> {
+    Some(match cfg.name {
+        "Binarytrees::Obj" => run(BinarytreesObj::new, cfg)
+        "Binarytrees::Arena" => run(BinarytreesArena::new, cfg)
+        "Brainfuck::Array" => run(BrainfuckArray::new, cfg)
+        "Brainfuck::Recursion" => run(BrainfuckRecursion::new, cfg)
+        "Matmul::Single" => run(|c| Matmul::new(c, 1), cfg)
+        "Matmul::T4" => run(|c| Matmul::new(c, 4), cfg)
+        "Matmul::T8" => run(|c| Matmul::new(c, 8), cfg)
+        "Matmul::T16" => run(|c| Matmul::new(c, 16), cfg)
+        "Base64::Encode" => run(Base64Encode::new, cfg)
+        "Base64::Decode" => run(Base64Decode::new, cfg)
+        "Json::Generate" => run(JsonGenerate::new, cfg)
+        "Json::ParseDom" => run(JsonParseDom::new, cfg)
+        "Json::ParseMapping" => run(JsonParseMapping::new, cfg)
+        "CSV::Parse" => run(CsvParse::new, cfg)
+        "Etc::Sieve" => run(Sieve::new, cfg)
+        "Etc::TextRaytracer" => run(TextRaytracer::new, cfg)
+        "Etc::NeuralNet" => run(NeuralNet::new, cfg)
+        "Etc::CacheSimulation" => run(CacheSimulation::new, cfg)
+        "Etc::GameOfLife" => run(GameOfLife::new, cfg)
+        "Etc::Words" => run(Words::new, cfg)
+        "Etc::LogParser" => run(LogParser::new, cfg)
+        "Template::Regex" => run(TemplateRegex::new, cfg)
+        "Template::Parse" => run(TemplateParse::new, cfg)
+        "Sort::Quick" => run(SortQuick::new, cfg)
+        "Sort::Merge" => run(SortMerge::new, cfg)
+        "Sort::Self" => run(SortSelf::new, cfg)
+        "Graph::BFS" => run(GraphBfs::new, cfg)
+        "Graph::DFS" => run(GraphDfs::new, cfg)
+        "Graph::AStar" => run(GraphAStar::new, cfg)
+        "Hash::SHA256" => run(BufferHashSha256::new, cfg)
+        "Hash::CRC32" => run(BufferHashCrc32::new, cfg)
+        "Calculator::Ast" => run(CalculatorAst::new, cfg)
+        "Calculator::Interpreter" => run(CalculatorInterpreter::new, cfg)
+        "Maze::Generator" => run(MazeGenerator::new, cfg)
+        "Maze::BFS" => run(MazeBfs::new, cfg)
+        "Maze::AStar" => run(MazeAStar::new, cfg)
+        "CLBG::Fannkuchredux" => run(Fannkuchredux::new, cfg)
+        "CLBG::Mandelbrot" => run(Mandelbrot::new, cfg)
+        "CLBG::Nbody" => run(Nbody::new, cfg)
+        "CLBG::Spectralnorm" => run(Spectralnorm::new, cfg)
+        "Compress::BWTEncode" => run(BwtEncode::new, cfg)
+        "Compress::BWTDecode" => run(BwtDecode::new, cfg)
+        "Compress::HuffEncode" => run(HuffEncode::new, cfg)
+        "Compress::HuffDecode" => run(HuffDecode::new, cfg)
+        "Compress::ArithEncode" => run(ArithEncode::new, cfg)
+        "Compress::ArithDecode" => run(ArithDecode::new, cfg)
+        "Compress::LZWEncode" => run(LzwEncode::new, cfg)
+        "Compress::LZWDecode" => run(LzwDecode::new, cfg)
+        "Distance::Jaro" => run(Jaro::new, cfg)
+        "Distance::NGram" => run(NGram::new, cfg)
+        _ => return None
+    })
 }
 
-fn main() {
+fn main() -> Result<(), errors::Error> {
     let args = env::args()
     let path = args.first().unwrap_or("../run.js")
     let filter = args.get(1).unwrap_or("").to_lowercase()
 
     println("start: {}", time::now_ms())
-    let cfg = match Config::load(path) {
-        Ok(cfg) => cfg
-        Err(e) => {
-            eprintln("failed to load config {}: {}", path, e)
-            process::exit(1)
-        }
-    }
+    let cfg = Config::load(path).map_err(|e| errors::wrap(e, f"failed to load config {path}"))?
 
     let mut total = 0.0
     let mut ok = 0
@@ -111,7 +107,7 @@ fn main() {
 
     for name in cfg.order() {
         if filter != "" && !name.to_lowercase().contains(filter) { continue }
-        match dispatch(cfg, name) {
+        match dispatch(cfg.section(name)) {
             Some((elapsed, passed)) => {
                 total += elapsed
                 if passed { ok += 1 } else { fails += 1 }
@@ -123,6 +119,6 @@ fn main() {
     println("Summary: {:.4}s, {}, {}, {}", total, ok + fails, ok, fails)
 
     let _ = fs::write("/tmp/recompile_marker", "RECOMPILE_MARKER_0".as_bytes())
-
     if fails > 0 { process::exit(1) }
+    Ok(())
 }

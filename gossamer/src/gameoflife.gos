@@ -4,13 +4,9 @@ const FNV_OFFSET: u32 = 2166136261
 const FNV_PRIME: u32 = 16777619
 
 struct Cell {
-    alive: bool
+    alive: bool = false
     next_state: bool = false
     neighbors: Vec<(i64, i64)> = Vec::with_capacity(8)
-
-    fn new(alive: bool) -> Cell {
-        Cell { alive: alive }
-    }
 
     fn add_neighbor(&mut self, x: i64, y: i64) { self.neighbors.push((x, y)) }
 
@@ -20,11 +16,7 @@ struct Cell {
             if cells[y][x].alive { alive_neighbors += 1 }
         }
 
-        if self.alive {
-            alive_neighbors == 2 || alive_neighbors == 3
-        } else {
-            alive_neighbors == 3
-        }
+        alive_neighbors == 3 || self.alive && alive_neighbors == 2
     }
 
     fn update(&mut self) { self.alive = self.next_state }
@@ -36,16 +28,8 @@ struct Grid {
     cells: Vec<Vec<Cell>>
 
     fn new(width: i64, height: i64) -> Grid {
-        let mut cells: Vec<Vec<Cell>> = #[]
-        for _ in 0..height {
-            let mut row: Vec<Cell> = #[]
-            for _ in 0..width {
-                row.push(Cell::new(false))
-            }
-            cells.push(row)
-        }
-
-        let mut grid = Grid { width: width, height: height, cells: cells }
+        let cells = (0..height).map(|_| (0..width).map(|_| Cell {}).collect()).collect()
+        let mut grid = Grid { width, height, cells }
         grid.link_neighbors()
         grid
     }
@@ -68,15 +52,12 @@ struct Grid {
     fn next_generation(&mut self) {
         for y in 0..self.height {
             for x in 0..self.width {
-                let next_state = self.cells[y][x].compute_next_state(self.cells)
-                self.cells[y][x].next_state = next_state
+                self.cells[y][x].next_state = self.cells[y][x].compute_next_state(self.cells)
             }
         }
 
         for y in 0..self.height {
-            for x in 0..self.width {
-                self.cells[y][x].update()
-            }
+            for x in 0..self.width { self.cells[y][x].update() }
         }
     }
 }
@@ -86,9 +67,7 @@ pub struct GameOfLife: Bench {
     rng: helper::Rng = helper::Rng::new()
 
     pub fn new(cfg: Config) -> GameOfLife {
-        GameOfLife {
-            grid: Grid::new(cfg.int("Etc::GameOfLife", "w"), cfg.int("Etc::GameOfLife", "h"))
-        }
+        GameOfLife { grid: Grid::new(cfg.int("w"), cfg.int("h")) }
     }
 
     fn prepare(&mut self) {
@@ -99,7 +78,7 @@ pub struct GameOfLife: Bench {
         }
     }
 
-    fn run(&mut self, iteration_id: i64) { self.grid.next_generation() }
+    fn run(&mut self, _: i64) { self.grid.next_generation() }
 
     fn checksum(&self) -> u32 {
         let mut alive: u32 = 0
@@ -107,9 +86,8 @@ pub struct GameOfLife: Bench {
 
         for row in self.grid.cells {
             for cell in row {
-                if cell.alive { alive += 1 }
-                let bit: u32 = if cell.alive { 1 } else { 0 }
-                hash = (hash ^ bit) *% FNV_PRIME
+                alive += cell.alive as u32
+                hash = (hash ^ cell.alive as u32) *% FNV_PRIME
             }
         }
 

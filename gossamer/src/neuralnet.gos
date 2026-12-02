@@ -15,7 +15,7 @@ struct Synapse {
 
     fn new(source_neuron: i64, dest_neuron: i64, rng: &mut helper::Rng) -> Synapse {
         let w = rng.next_float(1.0) * 2.0 - 1.0
-        Synapse { weight: w, prev_weight: w, source_neuron: source_neuron, dest_neuron: dest_neuron }
+        Synapse { weight: w, prev_weight: w, source_neuron, dest_neuron }
     }
 }
 
@@ -32,10 +32,7 @@ struct Neuron {
 
     fn new(rng: &mut helper::Rng) -> Neuron {
         let t = rng.next_float(1.0) * 2.0 - 1.0
-        Neuron {
-            threshold: t
-            prev_threshold: t
-        }
+        Neuron { threshold: t, prev_threshold: t }
     }
 
     fn derivative(&self) -> f64 { self.output * (1.0 - self.output) }
@@ -84,12 +81,7 @@ struct NeuralNetwork {
         NeuralNetwork::connect(&mut input_layer, &mut hidden_layer, &mut synapses, rng)
         NeuralNetwork::connect(&mut hidden_layer, &mut output_layer, &mut synapses, rng)
 
-        NeuralNetwork {
-            input_layer: input_layer
-            hidden_layer: hidden_layer
-            output_layer: output_layer
-            synapses: synapses
-        }
+        NeuralNetwork { input_layer, hidden_layer, output_layer, synapses }
     }
 
     fn connect(
@@ -151,12 +143,12 @@ pub struct NeuralNet: Bench {
 
     pub fn new(cfg: Config) -> NeuralNet {
         let mut rng = helper::Rng::new()
-        NeuralNet { xor_net: NeuralNetwork::new(0, 0, 0, &mut rng), rng: rng }
+        NeuralNet { xor_net: NeuralNetwork::new(0, 0, 0, &mut rng), rng }
     }
 
     fn prepare(&mut self) { self.xor_net = NeuralNetwork::new(2, 10, 1, &mut self.rng) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         for _ in 0..1000 {
             self.xor_net.train(INPUT_00, TARGET_0)
             self.xor_net.train(INPUT_10, TARGET_1)
@@ -166,27 +158,12 @@ pub struct NeuralNet: Bench {
     }
 
     fn checksum(&self) -> u32 {
-        let mut net_copy = self.xor_net
-
-        net_copy.feed_forward([0.0, 0.0])
-        let outputs1 = net_copy.current_outputs()
-
-        net_copy.feed_forward([0.0, 1.0])
-        let outputs2 = net_copy.current_outputs()
-
-        net_copy.feed_forward([1.0, 0.0])
-        let outputs3 = net_copy.current_outputs()
-
-        net_copy.feed_forward([1.0, 1.0])
-        let outputs4 = net_copy.current_outputs()
-
-        let mut all_outputs: Vec<f64> = #[]
-        all_outputs.extend_from_slice(outputs1)
-        all_outputs.extend_from_slice(outputs2)
-        all_outputs.extend_from_slice(outputs3)
-        all_outputs.extend_from_slice(outputs4)
-
-        let sum = all_outputs.sum()
+        let mut net = self.xor_net
+        let mut sum = 0.0
+        for input in [INPUT_00, INPUT_01, INPUT_10, INPUT_11] {
+            net.feed_forward(input)
+            sum += net.current_outputs().sum()
+        }
         helper::checksum_f64(sum)
     }
 }

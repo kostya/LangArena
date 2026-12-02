@@ -5,6 +5,8 @@ pub trait Bench {
         for i in 0..iterations { self.run(i) }
     }
 
+    fn reset(&mut self) {}
+
     fn run(&mut self, iteration_id: i64)
 
     fn checksum(&self) -> u32

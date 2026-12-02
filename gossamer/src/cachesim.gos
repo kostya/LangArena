@@ -5,8 +5,6 @@ struct Node {
     value: String
     prev: Option<i64> = None
     next: Option<i64> = None
-
-    fn new(key: String, value: String) -> Node { Node { key: key, value: value } }
 }
 
 struct LruCache {
@@ -20,7 +18,7 @@ struct LruCache {
 
     fn new(capacity: i64) -> LruCache {
         LruCache {
-            capacity: capacity
+            capacity
             cache: Map::with_capacity(capacity)
             nodes: Vec::with_capacity(capacity)
         }
@@ -41,16 +39,9 @@ struct LruCache {
 
         if self.size >= self.capacity { self.remove_oldest() }
 
-        let node = match self.free.pop() {
-            Some(slot) => {
-                self.nodes[slot] = Node::new(key, value)
-                slot
-            }
-            None => {
-                self.nodes.push(Node::new(key, value))
-                self.nodes.len() - 1
-            }
-        }
+        let node = self.free.pop().unwrap_or(self.nodes.len())
+        let entry = Node { key, value }
+        if node < self.nodes.len() { self.nodes[node] = entry } else { self.nodes.push(entry) }
 
         self.cache.insert(key, node)
         self.add_to_front(node)
@@ -116,10 +107,10 @@ pub struct CacheSimulation: Bench {
     rng: helper::Rng = helper::Rng::new()
 
     pub fn new(cfg: Config) -> CacheSimulation {
-        let cache_size = cfg.int("Etc::CacheSimulation", "size")
+        let cache_size = cfg.int("size")
         CacheSimulation {
-            values_size: cfg.int("Etc::CacheSimulation", "values")
-            cache_size: cache_size
+            values_size: cfg.int("values")
+            cache_size
             cache: LruCache::new(cache_size)
         }
     }
@@ -130,30 +121,20 @@ pub struct CacheSimulation: Bench {
         self.misses = 0
     }
 
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.rng.reset()
-    }
+    fn reset(&mut self) { self.rng.reset() }
 
     fn run(&mut self, iteration_id: i64) {
         for _ in 0..1000 {
             let key = f"item_{self.rng.next_int(self.values_size)}"
 
-            if self.cache.get(key).is_some() {
-                self.hits += 1
-                self.cache.put(key, f"updated_{iteration_id}")
-            } else {
-                self.misses += 1
-                self.cache.put(key, f"new_{iteration_id}")
-            }
+            let hit = self.cache.get(key).is_some()
+            if hit { self.hits += 1 } else { self.misses += 1 }
+            self.cache.put(key, if hit { f"updated_{iteration_id}" } else { f"new_{iteration_id}" })
         }
     }
 
     fn checksum(&self) -> u32 {
-        let mut result: u32 = 5432
-        result = (result << 5) +% self.hits as% u32
-        result = (result << 5) +% self.misses as% u32
-        result = (result << 5) +% self.cache.len() as% u32
-        result
+        let counts = [self.hits, self.misses, self.cache.len()]
+        counts.iter().fold(5432 as u32, |acc, count| (acc << 5) +% count as% u32)
     }
 }

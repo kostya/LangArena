@@ -2,21 +2,12 @@ use {bench::Bench, config::Config, helper}
 
 fn matgen(n: i64) -> Vec<Vec<f64>> {
     let tmp = 1.0 / (n * n) as f64
-    let mut a: Vec<Vec<f64>> = #[]
-    for i in 0..n {
-        let mut row: Vec<f64> = #[0.0; n]
-        for j in 0..n {
-            row[j] = tmp * (i - j) as f64 * (i + j) as f64
-        }
-        a.push(row)
-    }
-    a
+    (0..n).map(|i| (0..n).map(|j| tmp * (i - j) as f64 * (i + j) as f64).collect()).collect()
 }
 
 fn transpose(b: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
     let n = b.len()
-    let mut t: Vec<Vec<f64>> = #[]
-    for _ in 0..n { t.push(#[0.0; n]) }
+    let mut t: Vec<Vec<f64>> = #[#[0.0; n]; n]
     for i in 0..n {
         for j in 0..n { t[j][i] = b[i][j] }
     }
@@ -49,98 +40,35 @@ fn matmul_parallel(a: Vec<Vec<f64>>, b: Vec<Vec<f64>>, threads: i64) -> Vec<Vec<
     let bt = transpose(b)
     let mut c: Vec<Vec<f64>> = #[]
 
-    let joined = cohort {
-        let mut handles = #[]
-        for t in 0..threads {
-            let lo = n * t / threads
-            let hi = n * (t + 1) / threads
-            handles.push(spawn(|| rows_of(a, bt, lo, hi)))
-        }
-        for handle in handles {
-            match handle.join() {
-                Ok(rows) => { for row in rows { c.push(row) } }
-                Err(e) => panic(f"matmul worker failed: {e}")
-            }
-        }
-    }
-    if let Err(e) = joined { panic(f"matmul workers failed: {e}") }
-
+    cohort {
+        let handles = (0..threads).map(|t| {
+            spawn(|| rows_of(a, bt, n * t / threads, n * (t + 1) / threads))
+        }).collect()
+        for handle in handles { c.extend_from_slice(handle.join().unwrap()) }
+    }.unwrap()
     c
 }
 
-struct Matmul {
+pub struct Matmul: Bench {
     n: i64
+    threads: i64
     a: Vec<Vec<f64>>
     b: Vec<Vec<f64>>
     result: u32 = 0
 
-    fn new(cfg: Config, name: String) -> Matmul {
-        let n = cfg.int(name, "n")
-        Matmul { n: n, a: matgen(n), b: matgen(n) }
+    pub fn new(cfg: Config, threads: i64) -> Matmul {
+        let n = cfg.int("n")
+        Matmul { n, threads, a: matgen(n), b: matgen(n) }
     }
 
-    fn accumulate(&mut self, c: Vec<Vec<f64>>) {
-        let mid = self.n >> 1
-        self.result +%= helper::checksum_f64(c[mid][mid])
-    }
-}
-
-pub struct MatmulSingle: Bench {
-    inner: Matmul
-
-    pub fn new(cfg: Config) -> MatmulSingle {
-        MatmulSingle { inner: Matmul::new(cfg, "Matmul::Single") }
+    fn run(&mut self, _: i64) {
+        let c = if self.threads == 1 {
+            matmul_sequential(self.a, self.b)
+        } else {
+            matmul_parallel(self.a, self.b, self.threads)
+        }
+        self.result +%= helper::checksum_f64(c[self.n >> 1][self.n >> 1])
     }
 
-    fn run(&mut self, iteration_id: i64) {
-        let c = matmul_sequential(self.inner.a, self.inner.b)
-        self.inner.accumulate(c)
-    }
-
-    fn checksum(&self) -> u32 { self.inner.result }
-}
-
-pub struct MatmulT4: Bench {
-    inner: Matmul
-
-    pub fn new(cfg: Config) -> MatmulT4 {
-        MatmulT4 { inner: Matmul::new(cfg, "Matmul::T4") }
-    }
-
-    fn run(&mut self, iteration_id: i64) {
-        let c = matmul_parallel(self.inner.a, self.inner.b, 4)
-        self.inner.accumulate(c)
-    }
-
-    fn checksum(&self) -> u32 { self.inner.result }
-}
-
-pub struct MatmulT8: Bench {
-    inner: Matmul
-
-    pub fn new(cfg: Config) -> MatmulT8 {
-        MatmulT8 { inner: Matmul::new(cfg, "Matmul::T8") }
-    }
-
-    fn run(&mut self, iteration_id: i64) {
-        let c = matmul_parallel(self.inner.a, self.inner.b, 8)
-        self.inner.accumulate(c)
-    }
-
-    fn checksum(&self) -> u32 { self.inner.result }
-}
-
-pub struct MatmulT16: Bench {
-    inner: Matmul
-
-    pub fn new(cfg: Config) -> MatmulT16 {
-        MatmulT16 { inner: Matmul::new(cfg, "Matmul::T16") }
-    }
-
-    fn run(&mut self, iteration_id: i64) {
-        let c = matmul_parallel(self.inner.a, self.inner.b, 16)
-        self.inner.accumulate(c)
-    }
-
-    fn checksum(&self) -> u32 { self.inner.result }
+    fn checksum(&self) -> u32 { self.result }
 }

@@ -9,10 +9,7 @@ pub struct Graph {
     pub adj: Vec<Vec<i64>>
 
     pub fn new(vertices: i64, jumps: i64, jump_len: i64) -> Graph {
-        let mut adj: Vec<Vec<i64>> = Vec::with_capacity(vertices)
-        for _ in 0..vertices { adj.push(#[]) }
-
-        Graph { vertices: vertices, jumps: jumps, jump_len: jump_len, adj: adj }
+        Graph { vertices, jumps, jump_len, adj: #[#[]; vertices] }
     }
 
     pub fn add_edge(&mut self, u: i64, v: i64) {
@@ -46,11 +43,11 @@ struct GraphPathBenchmark {
     jump_len: i64
     rng: helper::Rng = helper::Rng::new()
 
-    fn new_base(cfg: Config, class_name: String) -> GraphPathBenchmark {
+    fn new_base(cfg: Config) -> GraphPathBenchmark {
         GraphPathBenchmark {
-            vertices: cfg.int(class_name, "vertices")
-            jumps: cfg.int(class_name, "jumps")
-            jump_len: cfg.int(class_name, "jump_len")
+            vertices: cfg.int("vertices")
+            jumps: cfg.int("jumps")
+            jump_len: cfg.int("jump_len")
         }
     }
 
@@ -68,7 +65,7 @@ struct GraphPathBenchmark {
 pub struct GraphBfs: Bench {
     base: GraphPathBenchmark
 
-    pub fn new(cfg: Config) -> GraphBfs { GraphBfs { base: GraphPathBenchmark::new_base(cfg, "Graph::BFS") } }
+    pub fn new(cfg: Config) -> GraphBfs { GraphBfs { base: GraphPathBenchmark::new_base(cfg) } }
 
     fn bfs_shortest_path(&self, start: i64, target: i64) -> i64 {
         if start == target { return 0 }
@@ -96,9 +93,8 @@ pub struct GraphBfs: Bench {
 
     fn prepare(&mut self) { self.base.prepare() }
 
-    fn run(&mut self, iteration_id: i64) {
-        let total_length = self.bfs_shortest_path(0, self.base.graph.vertices - 1)
-        self.base.result +%= total_length as% u32
+    fn run(&mut self, _: i64) {
+        self.base.result +%= self.bfs_shortest_path(0, self.base.graph.vertices - 1) as% u32
     }
 
     fn checksum(&self) -> u32 { self.base.result }
@@ -107,7 +103,7 @@ pub struct GraphBfs: Bench {
 pub struct GraphDfs: Bench {
     base: GraphPathBenchmark
 
-    pub fn new(cfg: Config) -> GraphDfs { GraphDfs { base: GraphPathBenchmark::new_base(cfg, "Graph::DFS") } }
+    pub fn new(cfg: Config) -> GraphDfs { GraphDfs { base: GraphPathBenchmark::new_base(cfg) } }
 
     fn dfs_find_path(&self, start: i64, target: i64) -> i64 {
         if start == target { return 0 }
@@ -123,7 +119,7 @@ pub struct GraphDfs: Bench {
 
             for neighbor in self.base.graph.adj[v] {
                 if neighbor == target {
-                    if dist + 1 < best_path { best_path = dist + 1 }
+                    best_path = best_path.min(dist + 1)
                 } else if !visited[neighbor] {
                     stack.push((neighbor, dist + 1))
                 }
@@ -135,26 +131,20 @@ pub struct GraphDfs: Bench {
 
     fn prepare(&mut self) { self.base.prepare() }
 
-    fn run(&mut self, iteration_id: i64) {
-        let total_length = self.dfs_find_path(0, self.base.graph.vertices - 1)
-        self.base.result +%= total_length as% u32
+    fn run(&mut self, _: i64) {
+        self.base.result +%= self.dfs_find_path(0, self.base.graph.vertices - 1) as% u32
     }
 
     fn checksum(&self) -> u32 { self.base.result }
 }
 
 #[derive(PartialOrd, Ord)]
-struct Node {
-    f_score: i64
-    vertex: i64
-}
+struct Node { f_score: i64, vertex: i64 }
 
 pub struct GraphAStar: Bench {
     base: GraphPathBenchmark
 
-    pub fn new(cfg: Config) -> GraphAStar {
-        GraphAStar { base: GraphPathBenchmark::new_base(cfg, "Graph::AStar") }
-    }
+    pub fn new(cfg: Config) -> GraphAStar { GraphAStar { base: GraphPathBenchmark::new_base(cfg) } }
 
     fn heuristic(&self, v: i64, target: i64) -> i64 { target - v }
 
@@ -196,9 +186,8 @@ pub struct GraphAStar: Bench {
 
     fn prepare(&mut self) { self.base.prepare() }
 
-    fn run(&mut self, iteration_id: i64) {
-        let total_length = self.a_star_shortest_path(0, self.base.graph.vertices - 1)
-        self.base.result +%= total_length as% u32
+    fn run(&mut self, _: i64) {
+        self.base.result +%= self.a_star_shortest_path(0, self.base.graph.vertices - 1) as% u32
     }
 
     fn checksum(&self) -> u32 { self.base.result }

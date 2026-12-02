@@ -7,19 +7,11 @@ struct BufferHashBenchmark {
     prepared: bool = false
     rng: helper::Rng = helper::Rng::new()
 
-    fn new_base(cfg: Config, class_name: String) -> BufferHashBenchmark {
-        BufferHashBenchmark {
-            size: cfg.int(class_name, "size")
-        }
-    }
-
     fn prepare(&mut self) {
         if !self.prepared {
             self.data = #[0; self.size]
 
-            for i in 0..self.data.len() {
-                self.data[i] = self.rng.next_int(256) as% u8
-            }
+            for i in 0..self.data.len() { self.data[i] = self.rng.next_int(256) as% u8 }
 
             self.prepared = true
         }
@@ -32,11 +24,7 @@ fn crc32(data: [u8]) -> u32 {
     for byte in data {
         crc ^= byte as u32
         for _ in 0..8 {
-            if crc & 1 != 0 {
-                crc = (crc >> 1) ^ 0xEDB88320
-            } else {
-                crc >>= 1
-            }
+            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB88320 } else { crc >> 1 }
         }
     }
 
@@ -47,17 +35,14 @@ pub struct BufferHashCrc32: Bench {
     base: BufferHashBenchmark
 
     pub fn new(cfg: Config) -> BufferHashCrc32 {
-        BufferHashCrc32 { base: BufferHashBenchmark::new_base(cfg, "Hash::CRC32") }
+        BufferHashCrc32 { base: BufferHashBenchmark { size: cfg.int("size") } }
     }
 
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.base.rng.reset()
-    }
+    fn reset(&mut self) { self.base.rng.reset() }
 
     fn prepare(&mut self) { self.base.prepare() }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let ch = self.base.rng.next_int(256) as% u8
         self.base.data[self.base.rng.next_int(self.base.size) as% usize] = ch
         let hash = crc32(self.base.data)
@@ -100,17 +85,14 @@ pub struct BufferHashSha256: Bench {
     base: BufferHashBenchmark
 
     pub fn new(cfg: Config) -> BufferHashSha256 {
-        BufferHashSha256 { base: BufferHashBenchmark::new_base(cfg, "Hash::SHA256") }
+        BufferHashSha256 { base: BufferHashBenchmark { size: cfg.int("size") } }
     }
 
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.base.rng.reset()
-    }
+    fn reset(&mut self) { self.base.rng.reset() }
 
     fn prepare(&mut self) { self.base.prepare() }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let ch = self.base.rng.next_int(256) as% u8
         self.base.data[self.base.rng.next_int(self.base.size) as% usize] = ch
         let digest = SimpleSha256::digest(self.base.data)

@@ -9,12 +9,12 @@ struct TreeNode {
         if depth > 0 {
             let half = (1 << (depth - 1)) as% i32
             TreeNode {
-                item: item
+                item
                 left: Some(TreeNode::build(item - half, depth - 1))
                 right: Some(TreeNode::build(item + half, depth - 1))
             }
         } else {
-            TreeNode { item: item, left: None, right: None }
+            TreeNode { item, left: None, right: None }
         }
     }
 
@@ -30,11 +30,9 @@ pub struct BinarytreesObj: Bench {
     depth: i64
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> BinarytreesObj {
-        BinarytreesObj { depth: cfg.int("Binarytrees::Obj", "depth") }
-    }
+    pub fn new(cfg: Config) -> BinarytreesObj { BinarytreesObj { depth: cfg.int("depth") } }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         arena {
             let root = TreeNode::build(0, self.depth as% i32)
             self.result +%= root.sum()
@@ -49,7 +47,7 @@ struct ArenaNode {
     left: i32 = -1
     right: i32 = -1
 
-    fn new(item: i32) -> ArenaNode { ArenaNode { item: item } }
+    fn new(item: i32) -> ArenaNode { ArenaNode { item } }
 }
 
 pub struct BinarytreesArena: Bench {
@@ -57,9 +55,7 @@ pub struct BinarytreesArena: Bench {
     arena: Vec<ArenaNode> = #[]
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> BinarytreesArena {
-        BinarytreesArena { depth: cfg.int("Binarytrees::Arena", "depth") }
-    }
+    pub fn new(cfg: Config) -> BinarytreesArena { BinarytreesArena { depth: cfg.int("depth") } }
 
     fn build(&mut self, item: i32, depth: i32) -> i32 {
         let idx = self.arena.len() as% i32
@@ -83,7 +79,7 @@ pub struct BinarytreesArena: Bench {
         total
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.arena = #[]
         self.build(0, self.depth as% i32)
         self.result +%= self.sum(0)

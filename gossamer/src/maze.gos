@@ -11,17 +11,6 @@ pub enum CellKind {
     Path
 
     fn is_walkable(&self) -> bool { matches(self, CellKind::Space | CellKind::Start | CellKind::Finish) }
-
-    fn value(&self) -> u32 {
-        match self {
-            CellKind::Wall => 0
-            CellKind::Space => 1
-            CellKind::Start => 2
-            CellKind::Finish => 3
-            CellKind::Border => 4
-            CellKind::Path => 5
-        }
-    }
 }
 
 pub struct Cell {
@@ -30,11 +19,7 @@ pub struct Cell {
     pub x: i64
     pub y: i64
 
-    fn new(x: i64, y: i64) -> Cell { Cell { x: x, y: y } }
-
-    fn reset(&mut self) {
-        if self.kind == CellKind::Space { self.kind = CellKind::Wall }
-    }
+    fn reset(&mut self) { if self.kind == CellKind::Space { self.kind = CellKind::Wall } }
 }
 
 pub struct Maze {
@@ -43,18 +28,10 @@ pub struct Maze {
     cells: Vec<Vec<Cell>>
 
     pub fn new(width: i64, height: i64) -> Maze {
-        let width = if width > 5 { width } else { 5 }
-        let height = if height > 5 { height } else { 5 }
-
-        let mut cells: Vec<Vec<Cell>> = Vec::with_capacity(height)
-        for y in 0..height {
-            let mut row: Vec<Cell> = Vec::with_capacity(width)
-            for x in 0..width { row.push(Cell::new(x, y)) }
-            cells.push(row)
-        }
-
-        let mut maze = Maze { width: width, height: height, cells: cells }
-
+        let width = width.max(5)
+        let height = height.max(5)
+        let cells = (0..height).map(|y| (0..width).map(|x| Cell { x, y }).collect()).collect()
+        let mut maze = Maze { width, height, cells }
         maze.link_neighbors(&mut helper::Rng::new())
         maze
     }
@@ -65,7 +42,7 @@ pub struct Maze {
                 if x == 0 || y == 0 || x == self.width - 1 || y == self.height - 1 {
                     self.cells[y][x].kind = CellKind::Border
                 } else {
-                    let mut neighbors: [(i64, i64); 4] = [(y - 1, x), (y + 1, x), (y, x + 1), (y, x - 1)]
+                    let mut neighbors = [(y - 1, x), (y + 1, x), (y, x + 1), (y, x - 1)]
 
                     for _ in 0..4 {
                         let i = rng.next_int(4)
@@ -95,12 +72,7 @@ pub struct Maze {
         stack.push(start)
 
         while let Some((y, x)) = stack.pop() {
-            let mut walkable_neighbors = 0
-            for (ny, nx) in self.cells[y][x].neighbors {
-                if self.cells[ny][nx].kind.is_walkable() { walkable_neighbors += 1 }
-            }
-
-            if walkable_neighbors == 1 {
+            if self.walkable_neighbors(y, x) == 1 {
                 self.cells[y][x].kind = CellKind::Space
 
                 for (ny, nx) in self.cells[y][x].neighbors {
@@ -108,6 +80,14 @@ pub struct Maze {
                 }
             }
         }
+    }
+
+    fn walkable_neighbors(&self, y: i64, x: i64) -> i64 {
+        let mut count = 0
+        for (ny, nx) in self.cells[y][x].neighbors {
+            if self.cells[ny][nx].kind.is_walkable() { count += 1 }
+        }
+        count
     }
 
     fn ensure_open_finish(&mut self, pos: (i64, i64)) {
@@ -119,12 +99,7 @@ pub struct Maze {
             if self.cells[ny][nx].kind == CellKind::Wall { neighbors_to_check.push((ny, nx)) }
         }
 
-        let mut walkable_neighbors = 0
-        for (ny, nx) in self.cells[y][x].neighbors {
-            if self.cells[ny][nx].kind.is_walkable() { walkable_neighbors += 1 }
-        }
-
-        if walkable_neighbors > 1 { return }
+        if self.walkable_neighbors(y, x) > 1 { return }
 
         for neighbor_pos in neighbors_to_check { self.ensure_open_finish(neighbor_pos) }
     }
@@ -164,12 +139,6 @@ pub struct Maze {
     pub fn get_start(&self) -> (i64, i64) { (1, 1) }
 
     pub fn get_finish(&self) -> (i64, i64) { (self.height - 2, self.width - 2) }
-
-    pub fn get_cell(&self, y: i64, x: i64) -> Cell { self.cells[y][x] }
-
-    pub fn width(&self) -> i64 { self.width }
-
-    pub fn height(&self) -> i64 { self.height }
 }
 
 pub struct MazeGenerator: Bench {
@@ -177,22 +146,22 @@ pub struct MazeGenerator: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> MazeGenerator {
-        let width = cfg.int("Maze::Generator", "w")
-        let height = cfg.int("Maze::Generator", "h")
-        let maze = Maze::new(width, height)
-
-        MazeGenerator { maze: maze }
+        MazeGenerator { maze: Maze::new(cfg.int("w"), cfg.int("h")) }
     }
 
-    fn prepare(&mut self) {}
-
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.maze.reset()
         self.maze.generate()
-        self.result +%= self.maze.middle_cell().kind.value()
+        self.result +%= self.maze.middle_cell().kind as u32
     }
 
     fn checksum(&self) -> u32 { self.result +% self.maze.checksum() }
+}
+
+fn mid_cell_value(path: [(i64, i64)]) -> u32 {
+    if path.is_empty() { return 0 }
+    let y, x = path[path.len() / 2]
+    (x * y) as% u32
 }
 
 pub struct MazeBfs: Bench {
@@ -200,22 +169,13 @@ pub struct MazeBfs: Bench {
     path: Vec<(i64, i64)> = #[]
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> MazeBfs {
-        let width = cfg.int("Maze::BFS", "w")
-        let height = cfg.int("Maze::BFS", "h")
-        let maze = Maze::new(width, height)
-
-        MazeBfs { maze: maze }
-    }
+    pub fn new(cfg: Config) -> MazeBfs { MazeBfs { maze: Maze::new(cfg.int("w"), cfg.int("h")) } }
 
     fn bfs(&self, start: (i64, i64), target: (i64, i64)) -> Vec<(i64, i64)> {
         if start == target { return #[start] }
 
-        let width = self.maze.width()
-        let height = self.maze.height()
-
         let mut queue = Deque::new()
-        let mut visited: Vec<Vec<bool>> = #[#[false; width]; height]
+        let mut visited: Vec<Vec<bool>> = #[#[false; self.maze.width]; self.maze.height]
         let mut path: Vec<(i64, i64, i64)> = #[]
 
         visited[start.0][start.1] = true
@@ -251,22 +211,12 @@ pub struct MazeBfs: Bench {
 
     fn prepare(&mut self) { self.maze.generate() }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.path = self.bfs(self.maze.get_start(), self.maze.get_finish())
         self.result +%= self.path.len() as% u32
     }
 
-    fn checksum(&self) -> u32 {
-        let mid_cell_value = if !self.path.is_empty() {
-            let mid_index = self.path.len() / 2
-            let y, x = self.path[mid_index]
-            (x * y) as% u32
-        } else {
-            0
-        }
-
-        self.result +% mid_cell_value
-    }
+    fn checksum(&self) -> u32 { self.result +% mid_cell_value(self.path) }
 }
 
 pub struct MazeAStar: Bench {
@@ -275,11 +225,7 @@ pub struct MazeAStar: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> MazeAStar {
-        let width = cfg.int("Maze::AStar", "w")
-        let height = cfg.int("Maze::AStar", "h")
-        let maze = Maze::new(width, height)
-
-        MazeAStar { maze: maze }
+        MazeAStar { maze: Maze::new(cfg.int("w"), cfg.int("h")) }
     }
 
     fn heuristic(&self, a: (i64, i64), b: (i64, i64)) -> i64 { (a.0 - b.0).abs() + (a.1 - b.1).abs() }
@@ -287,9 +233,8 @@ pub struct MazeAStar: Bench {
     fn astar(&self, start: (i64, i64), target: (i64, i64)) -> Vec<(i64, i64)> {
         if start == target { return #[start] }
 
-        let width = self.maze.width()
-        let height = self.maze.height()
-        let size = width * height
+        let width = self.maze.width
+        let size = width * self.maze.height
 
         let idx = |y: i64, x: i64| y * width + x
 
@@ -312,9 +257,7 @@ pub struct MazeAStar: Bench {
                 let mut path: Vec<(i64, i64)> = #[]
                 let mut cur = current_idx
                 while cur != -1 {
-                    let y = cur / width
-                    let x = cur % width
-                    path.push((y, x))
+                    path.push((cur / width, cur % width))
                     cur = came_from[cur]
                 }
                 path.reverse()
@@ -349,20 +292,10 @@ pub struct MazeAStar: Bench {
 
     fn prepare(&mut self) { self.maze.generate() }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.path = self.astar(self.maze.get_start(), self.maze.get_finish())
         self.result +%= self.path.len() as% u32
     }
 
-    fn checksum(&self) -> u32 {
-        let mid_cell_value = if !self.path.is_empty() {
-            let mid_index = self.path.len() / 2
-            let y, x = self.path[mid_index]
-            (x * y) as% u32
-        } else {
-            0
-        }
-
-        self.result +% mid_cell_value
-    }
+    fn checksum(&self) -> u32 { self.result +% mid_cell_value(self.path) }
 }

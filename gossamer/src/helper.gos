@@ -21,22 +21,12 @@ pub struct Rng {
     }
 }
 
-pub fn checksum_str(v: String) -> u32 {
-    let mut hash: u32 = 5381
-    for b in v.bytes() {
-        hash = (hash << 5) +% hash +% b as u32
-    }
-    hash
-}
+pub fn checksum_str(v: String) -> u32 { checksum_bytes(v.as_bytes()) }
 
 pub fn checksum_bytes(v: [u8]) -> u32 {
     let mut hash: u32 = 5381
-    for b in v {
-        hash = (hash << 5) +% hash +% b as u32
-    }
+    for b in v { hash = (hash << 5) +% hash +% b as u32 }
     hash
 }
 
-pub fn checksum_f64(v: f64) -> u32 {
-    checksum_str(f"{v:.7}")
-}
+pub fn checksum_f64(v: f64) -> u32 { checksum_str(f"{v:.7}") }

@@ -10,41 +10,30 @@ fn generate_test_data(size: i64) -> Vec<u8> {
     data
 }
 
-struct BwtResult {
-    transformed: Vec<u8>
-    original_idx: i64
+struct BwtResult { transformed: Vec<u8> = #[], original_idx: i64 = 0 }
 
-    fn new(transformed: Vec<u8>, original_idx: i64) -> BwtResult {
-        BwtResult { transformed: transformed, original_idx: original_idx }
-    }
+fn bucket_starts(data: [u8]) -> [i64; 256] {
+    let mut counts: [i64; 256] = [0; 256]
+    for byte in data { counts[byte as i64] += 1 }
+
+    let mut starts: [i64; 256] = [0; 256]
+    for i in 1..256 { starts[i] = starts[i - 1] + counts[i - 1] }
+    starts
 }
 
-struct BwtPair {
-    first: i64
-    second: i64
-}
+struct BwtPair { first: i64, second: i64 }
 
 fn bwt_transform(input: [u8]) -> BwtResult {
     let n = input.len()
-    if n == 0 { return BwtResult::new(#[], 0) }
+    if n == 0 { return BwtResult {} }
 
-    let mut counts: [i64; 256] = [0; 256]
-    for byte in input { counts[byte as i64] += 1 }
-
-    let mut positions: [i64; 256] = [0; 256]
-    let mut total = 0
-    for i in 0..256 {
-        positions[i] = total
-        total += counts[i]
-    }
-
+    let positions = bucket_starts(input)
     let mut sa: Vec<i64> = #[0; n]
     let mut temp_counts: [i64; 256] = [0; 256]
-    for i in 0..n {
-        let byte = input[i] as i64
-        let pos = positions[byte] + temp_counts[byte]
-        sa[pos] = i
-        temp_counts[byte] += 1
+    for (i, byte) in input.iter().enumerate() {
+        let b = byte as i64
+        sa[positions[b] + temp_counts[b]] = i
+        temp_counts[b] += 1
     }
 
     if n > 1 {
@@ -98,24 +87,20 @@ fn bwt_transform(input: [u8]) -> BwtResult {
         }
     }
 
-    BwtResult::new(transformed, original_idx)
+    BwtResult { transformed, original_idx }
 }
 
 pub struct BwtEncode: Bench {
     size_val: i64
     test_data: Vec<u8> = #[]
-    bwt_result: BwtResult = BwtResult::new(#[], 0)
+    bwt_result: BwtResult = BwtResult {}
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> BwtEncode { BwtEncode::with_size(cfg.int("Compress::BWTEncode", "size")) }
-
-    fn with_size(size_val: i64) -> BwtEncode {
-        BwtEncode { size_val: size_val }
-    }
+    pub fn new(cfg: Config) -> BwtEncode { BwtEncode { size_val: cfg.int("size") } }
 
     fn prepare(&mut self) { self.test_data = generate_test_data(self.size_val) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.bwt_result = bwt_transform(self.test_data)
         self.result +%= self.bwt_result.transformed.len() as% u32
     }
@@ -128,24 +113,13 @@ fn bwt_inverse(bwt_result: BwtResult) -> Vec<u8> {
     let n = bwt.len()
     if n == 0 { return #[] }
 
-    let mut counts: [i64; 256] = [0; 256]
-    for byte in bwt { counts[byte as i64] += 1 }
-
-    let mut positions: [i64; 256] = [0; 256]
-    let mut total = 0
-    for i in 0..256 {
-        positions[i] = total
-        total += counts[i]
-    }
-
+    let positions = bucket_starts(bwt)
     let mut next: Vec<i64> = #[0; n]
     let mut temp_counts: [i64; 256] = [0; 256]
-
     for (i, byte) in bwt.iter().enumerate() {
-        let byte_idx = byte as i64
-        let pos = positions[byte_idx] + temp_counts[byte_idx]
-        next[pos] = i
-        temp_counts[byte_idx] += 1
+        let b = byte as i64
+        next[positions[b] + temp_counts[b]] = i
+        temp_counts[b] += 1
     }
 
     let mut result: Vec<u8> = #[0; n]
@@ -163,32 +137,26 @@ pub struct BwtDecode: Bench {
     size_val: i64
     test_data: Vec<u8> = #[]
     inverted: Vec<u8> = #[]
-    bwt_result: BwtResult = BwtResult::new(#[], 0)
+    bwt_result: BwtResult = BwtResult {}
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> BwtDecode {
-        BwtDecode {
-            size_val: cfg.int("Compress::BWTDecode", "size")
-        }
-    }
+    pub fn new(cfg: Config) -> BwtDecode { BwtDecode { size_val: cfg.int("size") } }
 
     fn prepare(&mut self) {
-        let mut encoder = BwtEncode::with_size(self.size_val)
+        let mut encoder = BwtEncode { size_val: self.size_val }
         encoder.prepare()
         encoder.run(0)
         self.test_data = encoder.test_data
         self.bwt_result = encoder.bwt_result
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.inverted = bwt_inverse(self.bwt_result)
         self.result +%= self.inverted.len() as% u32
     }
 
     fn checksum(&self) -> u32 {
-        let mut res = self.result
-        if self.inverted == self.test_data { res +%= 100_000 }
-        res
+        self.result +% if self.inverted == self.test_data { 100_000 } else { 0 }
     }
 }
 
@@ -204,22 +172,9 @@ struct HuffmanNode {
     }
 }
 
-struct HuffmanCodes {
-    code_lengths: Vec<i64> = #[0; 256]
-    codes: Vec<i64> = #[0; 256]
+struct HuffmanCodes { code_lengths: Vec<i64> = #[0; 256], codes: Vec<i64> = #[0; 256] }
 
-    fn new() -> HuffmanCodes { HuffmanCodes { } }
-}
-
-struct EncodedResult {
-    data: Vec<u8>
-    bit_count: i64
-    frequencies: Vec<i64>
-
-    fn new(data: Vec<u8>, bit_count: i64, frequencies: Vec<i64>) -> EncodedResult {
-        EncodedResult { data: data, bit_count: bit_count, frequencies: frequencies }
-    }
-}
+struct EncodedResult { data: Vec<u8> = #[], bit_count: i64 = 0, frequencies: Vec<i64> = #[] }
 
 fn build_huffman_tree(frequencies: [i64]) -> Option<HuffmanNode> {
     let mut nodes: Vec<HuffmanNode> = #[]
@@ -298,32 +253,26 @@ fn huffman_encode(data: [u8], codes: HuffmanCodes, frequencies: Vec<i64>) -> Enc
 
     if bit_pos > 0 { result.push(current_byte) }
 
-    EncodedResult::new(result, total_bits, frequencies)
+    EncodedResult { data: result, bit_count: total_bits, frequencies }
 }
 
 pub struct HuffEncode: Bench {
     size_val: i64
     test_data: Vec<u8> = #[]
-    encoded: EncodedResult = EncodedResult::new(#[], 0, #[])
+    encoded: EncodedResult = EncodedResult {}
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> HuffEncode { HuffEncode::with_size(cfg.int("Compress::HuffEncode", "size")) }
-
-    fn with_size(size_val: i64) -> HuffEncode {
-        HuffEncode {
-            size_val: size_val
-        }
-    }
+    pub fn new(cfg: Config) -> HuffEncode { HuffEncode { size_val: cfg.int("size") } }
 
     fn prepare(&mut self) { self.test_data = generate_test_data(self.size_val) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let mut frequencies: Vec<i64> = #[0; 256]
         for byte in self.test_data { frequencies[byte as i64] += 1 }
 
         let tree = build_huffman_tree(frequencies)
 
-        let mut codes = HuffmanCodes::new()
+        let mut codes = HuffmanCodes {}
         if let Some(tree) = tree { build_huffman_codes(tree, 0, 0, &mut codes) }
 
         self.encoded = huffman_encode(self.test_data, codes, frequencies)
@@ -371,25 +320,21 @@ pub struct HuffDecode: Bench {
     size_val: i64
     test_data: Vec<u8> = #[]
     decoded: Vec<u8> = #[]
-    encoded: EncodedResult = EncodedResult::new(#[], 0, #[])
+    encoded: EncodedResult = EncodedResult {}
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> HuffDecode {
-        HuffDecode {
-            size_val: cfg.int("Compress::HuffDecode", "size")
-        }
-    }
+    pub fn new(cfg: Config) -> HuffDecode { HuffDecode { size_val: cfg.int("size") } }
 
     fn prepare(&mut self) {
         self.test_data = generate_test_data(self.size_val)
 
-        let mut encoder = HuffEncode::with_size(self.size_val)
+        let mut encoder = HuffEncode { size_val: self.size_val }
         encoder.prepare()
         encoder.run(0)
         self.encoded = encoder.encoded
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let tree = build_huffman_tree(self.encoded.frequencies)
         if let Some(tree) = tree {
             self.decoded = huffman_decode(self.encoded.data, tree, self.encoded.bit_count)
@@ -398,18 +343,11 @@ pub struct HuffDecode: Bench {
     }
 
     fn checksum(&self) -> u32 {
-        let mut res = self.result
-        if self.decoded == self.test_data { res +%= 100_000 }
-        res
+        self.result +% if self.decoded == self.test_data { 100_000 } else { 0 }
     }
 }
 
-struct ArithEncodedResult {
-    data: Vec<u8>
-    frequencies: Vec<i64>
-
-    fn new() -> ArithEncodedResult { ArithEncodedResult { data: #[], frequencies: #[] } }
-}
+struct ArithEncodedResult { data: Vec<u8> = #[], frequencies: Vec<i64> = #[] }
 
 struct ArithFreqTable {
     total: i64
@@ -428,7 +366,7 @@ struct ArithFreqTable {
             high[i] = cum
         }
 
-        ArithFreqTable { total: total, low: low, high: high }
+        ArithFreqTable { total, low, high }
     }
 }
 
@@ -437,8 +375,6 @@ struct BitOutputStream {
     bit_pos: i64 = 0
     bytes: Vec<u8> = #[]
     bits_written: i64 = 0
-
-    fn new() -> BitOutputStream { BitOutputStream { } }
 
     fn write_bit(&mut self, bit: i64) {
         self.buffer = (self.buffer << 1) | (bit as% u8 & 1)
@@ -472,7 +408,7 @@ fn arith_encode(data: [u8]) -> ArithEncodedResult {
     let mut low: i64 = 0
     let mut high: i64 = 0xFFFFFFFF
     let mut pending = 0
-    let mut output = BitOutputStream::new()
+    let mut output = BitOutputStream {}
 
     for byte in data {
         let idx = byte as i64
@@ -515,24 +451,20 @@ fn arith_encode(data: [u8]) -> ArithEncodedResult {
         for _ in 0..pending { output.write_bit(0) }
     }
 
-    ArithEncodedResult { data: output.flush(), frequencies: frequencies }
+    ArithEncodedResult { data: output.flush(), frequencies }
 }
 
 pub struct ArithEncode: Bench {
     size_val: i64
     result: u32 = 0
     test_data: Vec<u8> = #[]
-    encoded: ArithEncodedResult = ArithEncodedResult::new()
+    encoded: ArithEncodedResult = ArithEncodedResult {}
 
-    pub fn new(cfg: Config) -> ArithEncode { ArithEncode::with_size(cfg.int("Compress::ArithEncode", "size")) }
-
-    fn with_size(size_val: i64) -> ArithEncode {
-        ArithEncode { size_val: size_val }
-    }
+    pub fn new(cfg: Config) -> ArithEncode { ArithEncode { size_val: cfg.int("size") } }
 
     fn prepare(&mut self) { self.test_data = generate_test_data(self.size_val) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.encoded = arith_encode(self.test_data)
         self.result +%= self.encoded.data.len() as% u32
     }
@@ -547,15 +479,14 @@ struct BitInputStream {
     current_byte: u8
 
     fn new(bytes: Vec<u8>) -> BitInputStream {
-        let current_byte = if !bytes.is_empty() { bytes[0] } else { 0 }
-        BitInputStream { bytes: bytes, current_byte: current_byte }
+        BitInputStream { current_byte: bytes.first().unwrap_or(0), bytes }
     }
 
     fn read_bit(&mut self) -> i64 {
         if self.bit_pos == 8 {
             self.byte_pos += 1
             self.bit_pos = 0
-            self.current_byte = if self.byte_pos < self.bytes.len() { self.bytes[self.byte_pos] } else { 0 }
+            self.current_byte = self.bytes.get(self.byte_pos).unwrap_or(0)
         }
 
         let bit = ((self.current_byte >> (7 - self.bit_pos) as% u8) & 1) as i64
@@ -565,20 +496,12 @@ struct BitInputStream {
 }
 
 fn arith_decode(encoded: ArithEncodedResult) -> Vec<u8> {
-    let frequencies = encoded.frequencies
-    let total = frequencies.sum()
-    let data_size = total
+    let table = ArithFreqTable::new(encoded.frequencies)
+    let total = table.total
+    let low_table: [i64; 256] = table.low.try_into().unwrap()
+    let high_table: [i64; 256] = table.high.try_into().unwrap()
 
-    let mut low_table: [i64; 256] = [0; 256]
-    let mut high_table: [i64; 256] = [0; 256]
-    let mut cum = 0
-    for i in 0..256 {
-        low_table[i] = cum
-        cum += frequencies[i]
-        high_table[i] = cum
-    }
-
-    let mut result: Vec<u8> = #[0; data_size]
+    let mut result: Vec<u8> = #[0; total]
     let mut input = BitInputStream::new(encoded.data)
 
     let mut value: i64 = 0
@@ -587,7 +510,7 @@ fn arith_decode(encoded: ArithEncodedResult) -> Vec<u8> {
     let mut low: i64 = 0
     let mut high: i64 = 0xFFFFFFFF
 
-    for j in 0..data_size {
+    for j in 0..total {
         let range = high - low + 1
         let scaled = ((value - low + 1) * total - 1) / range
 
@@ -634,18 +557,14 @@ pub struct ArithDecode: Bench {
     result: u32 = 0
     test_data: Vec<u8> = #[]
     decoded: Vec<u8> = #[]
-    encoded: ArithEncodedResult = ArithEncodedResult::new()
+    encoded: ArithEncodedResult = ArithEncodedResult {}
 
-    pub fn new(cfg: Config) -> ArithDecode {
-        ArithDecode {
-            size_val: cfg.int("Compress::ArithDecode", "size")
-        }
-    }
+    pub fn new(cfg: Config) -> ArithDecode { ArithDecode { size_val: cfg.int("size") } }
 
     fn prepare(&mut self) {
         self.test_data = generate_test_data(self.size_val)
 
-        let mut encoder = ArithEncode::with_size(self.size_val)
+        let mut encoder = ArithEncode { size_val: self.size_val }
         encoder.prepare()
 
         encoder.test_data = self.test_data
@@ -654,38 +573,28 @@ pub struct ArithDecode: Bench {
         self.encoded = encoder.encoded
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.decoded = arith_decode(self.encoded)
         self.result +%= self.decoded.len() as% u32
     }
 
     fn checksum(&self) -> u32 {
-        let mut res = self.result
-        if self.decoded == self.test_data { res +%= 100_000 }
-        res
+        self.result +% if self.decoded == self.test_data { 100_000 } else { 0 }
     }
 }
 
-struct LzwResult {
-    data: Vec<u8>
-
-    fn new() -> LzwResult { LzwResult { data: #[] } }
-}
+struct LzwResult { data: Vec<u8> = #[] }
 
 pub struct LzwEncode: Bench {
     size_val: i64
     result: u32 = 0
     test_data: Vec<u8> = #[]
-    encoded: LzwResult = LzwResult::new()
+    encoded: LzwResult = LzwResult {}
 
-    pub fn new(cfg: Config) -> LzwEncode { LzwEncode::with_size(cfg.int("Compress::LZWEncode", "size")) }
-
-    fn with_size(size_val: i64) -> LzwEncode {
-        LzwEncode { size_val: size_val }
-    }
+    pub fn new(cfg: Config) -> LzwEncode { LzwEncode { size_val: cfg.int("size") } }
 
     fn lzw_encode(&self, input: [u8]) -> LzwResult {
-        if input.is_empty() { return LzwResult::new() }
+        if input.is_empty() { return LzwResult {} }
 
         let mut dict: Map<String, i64> = Map::with_capacity(4096)
         for i in 0..256 { dict.insert((i as% u8 as char).to_string(), i) }
@@ -722,7 +631,7 @@ pub struct LzwEncode: Bench {
 
     fn prepare(&mut self) { self.test_data = generate_test_data(self.size_val) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.encoded = self.lzw_encode(self.test_data)
         self.result +%= self.encoded.data.len() as% u32
     }
@@ -780,32 +689,26 @@ pub struct LzwDecode: Bench {
     result: u32 = 0
     test_data: Vec<u8> = #[]
     decoded: Vec<u8> = #[]
-    encoded: LzwResult = LzwResult::new()
+    encoded: LzwResult = LzwResult {}
 
-    pub fn new(cfg: Config) -> LzwDecode {
-        LzwDecode {
-            size_val: cfg.int("Compress::LZWDecode", "size")
-        }
-    }
+    pub fn new(cfg: Config) -> LzwDecode { LzwDecode { size_val: cfg.int("size") } }
 
     fn prepare(&mut self) {
         self.test_data = generate_test_data(self.size_val)
 
-        let mut encoder = LzwEncode::with_size(self.size_val)
+        let mut encoder = LzwEncode { size_val: self.size_val }
         encoder.prepare()
         encoder.run(0)
 
         self.encoded = encoder.encoded
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.decoded = lzw_decode(self.encoded)
         self.result +%= self.decoded.len() as% u32
     }
 
     fn checksum(&self) -> u32 {
-        let mut res = self.result
-        if self.decoded == self.test_data { res +%= 100_000 }
-        res
+        self.result +% if self.decoded == self.test_data { 100_000 } else { 0 }
     }
 }

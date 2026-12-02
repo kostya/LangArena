@@ -4,6 +4,7 @@ pub struct Config {
     ints: Map<String, i64> = Map::new()
     strs: Map<String, String> = Map::new()
     order: Vec<String> = #[]
+    pub name: String = ""
 
     pub fn load(path: String) -> Result<Config, errors::Error> {
         let mut cfg = Config { }
@@ -20,9 +21,9 @@ pub struct Config {
                 if let Some(value) = json::get(item, field) {
                     let key = f"{name}|{field}"
                     if let Some(n) = json::as_i64(value) {
-                        let _ = cfg.ints.insert(key, n)
+                        cfg.ints[key] = n
                     } else if let Some(s) = json::as_str(value) {
-                        let _ = cfg.strs.insert(key, s)
+                        cfg.strs[key] = s
                     }
                 }
             }
@@ -32,23 +33,19 @@ pub struct Config {
 
     pub fn order(&self) -> Vec<String> { self.order }
 
-    pub fn int(&self, name: String, field: String) -> i64 {
-        self.ints.get_or(f"{name}|{field}", 0)
+    pub fn section(&self, name: String) -> Config {
+        Config { ints: self.ints, strs: self.strs, order: self.order, name }
     }
 
-    pub fn str(&self, name: String, field: String) -> String {
-        self.strs.get_or(f"{name}|{field}", "")
-    }
+    pub fn int(&self, field: String) -> i64 { self.ints.get_or(f"{self.name}|{field}", 0) }
 
-    pub fn iterations(&self, name: String) -> i64 {
-        let n = self.int(name, "iterations")
-        if n > 0 { n } else { 1 }
-    }
+    pub fn str(&self, field: String) -> String { self.strs.get_or(f"{self.name}|{field}", "") }
 
-    pub fn warmup_iterations(&self, name: String) -> i64 {
-        let n = self.int(name, "warmup_iterations")
+    pub fn iterations(&self) -> i64 { self.int("iterations").max(1) }
+
+    pub fn warmup_iterations(&self) -> i64 {
+        let n = self.int("warmup_iterations")
         if n > 0 { return n }
-        let d = (self.iterations(name) as f64 * 0.2) as% i64
-        if d < 1 { 1 } else { d }
+        ((self.iterations() as f64 * 0.2) as% i64).max(1)
     }
 }
