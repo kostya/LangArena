@@ -43,11 +43,9 @@ pub struct LogParser: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> LogParser {
-        let mut compiled: Vec<(String, regex::Pattern)> = #[]
-        for (name, pattern) in patterns() { compiled.push((name, regex::new(pattern).unwrap())) }
         LogParser {
-            lines_count: cfg.int("Etc::LogParser", "lines_count")
-            patterns: compiled
+            lines_count: cfg.int("lines_count")
+            patterns: patterns().map(|(name, pattern)| (name, regex::new(pattern).unwrap()))
             ips: (1..=255).map(|i| f"192.168.1.{i}").collect()
         }
     }
@@ -77,11 +75,8 @@ pub struct LogParser: Bench {
         self.log = log
     }
 
-    fn run(&mut self, iteration_id: i64) {
-        let mut counts: Map<String, i64> = Map::new()
-        for (name, pattern) in self.patterns { counts.insert(name, pattern.count(self.log)) }
-
-        let total = counts.values().sum()
+    fn run(&mut self, _: i64) {
+        let total = self.patterns.map(|(_, pattern)| pattern.count(self.log)).sum()
         self.result +%= total as% u32
     }
 

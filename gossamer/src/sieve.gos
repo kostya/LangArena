@@ -4,11 +4,9 @@ pub struct Sieve: Bench {
     limit: i64
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> Sieve {
-        Sieve { limit: cfg.int("Etc::Sieve", "limit") }
-    }
+    pub fn new(cfg: Config) -> Sieve { Sieve { limit: cfg.int("limit") } }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let limit = self.limit
         let mut primes: Vec<u8> = #[1; limit + 1]
         primes[0] = 0

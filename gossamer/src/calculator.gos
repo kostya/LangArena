@@ -16,44 +16,28 @@ pub struct CalculatorAst: Bench {
     expressions: Vec<Node> = #[]
     rng: helper::Rng = helper::Rng::new()
 
-    pub fn new(cfg: Config) -> CalculatorAst {
-        CalculatorAst::with_operations(cfg.int("Calculator::Ast", "operations"))
-    }
-
-    fn with_operations(n: i64) -> CalculatorAst {
-        CalculatorAst { n: n }
-    }
-
-    pub fn expressions(&self) -> Vec<Node> { self.expressions }
+    pub fn new(cfg: Config) -> CalculatorAst { CalculatorAst { n: cfg.int("operations") } }
 
     fn generate_random_program(&mut self, n: i64) -> String {
-        let mut result = String::new()
-        result.push_str("v0 = 1\n")
-
-        for i in 0..10 {
-            let v = i + 1
-            result.push_str(f"v{v} = v{v - 1} + {v}\n")
-        }
+        let mut result = "v0 = 1\n"
+        for v in 1..=10 { result += f"v{v} = v{v - 1} + {v}\n" }
 
         for i in 0..n {
             let v = i + 10
-            result.push_str(f"v{v} = v{v - 1} + ")
-
-            match self.rng.next_int(10) {
-                0 => result.push_str(f"(v{v - 1} / 3) * 4 - {i} / (3 + (18 - v{v - 2})) % v{v - 3} + 2 * ((9 - v{v - 6}) * (v{v - 5} + 7))")
-                1 => result.push_str(f"v{v - 1} + (v{v - 2} + v{v - 3}) * v{v - 4} - (v{v - 5} / v{v - 6})")
-                2 => result.push_str(f"(3789 - (((v{v - 7})))) + 1")
-                3 => result.push_str(f"4/2 * (1-3) + v{v - 9}/v{v - 5}")
-                4 => result.push_str(f"1+2+3+4+5+6+v{v - 1}")
-                5 => result.push_str(f"(99999 / v{v - 3})")
-                6 => result.push_str(f"0 + 0 - v{v - 8}")
-                7 => result.push_str(f"((((((((((v{v - 6})))))))))) * 2")
-                8 => result.push_str(f"{i} * (v{v - 1}%6)%7")
-                9 => result.push_str(f"(1)/(0-v{v - 5}) + (v{v - 7})")
+            let expr = match self.rng.next_int(10) {
+                0 => f"(v{v - 1} / 3) * 4 - {i} / (3 + (18 - v{v - 2})) % v{v - 3} + 2 * ((9 - v{v - 6}) * (v{v - 5} + 7))"
+                1 => f"v{v - 1} + (v{v - 2} + v{v - 3}) * v{v - 4} - (v{v - 5} / v{v - 6})"
+                2 => f"(3789 - (((v{v - 7})))) + 1"
+                3 => f"4/2 * (1-3) + v{v - 9}/v{v - 5}"
+                4 => f"1+2+3+4+5+6+v{v - 1}"
+                5 => f"(99999 / v{v - 3})"
+                6 => f"0 + 0 - v{v - 8}"
+                7 => f"((((((((((v{v - 6})))))))))) * 2"
+                8 => f"{i} * (v{v - 1}%6)%7"
+                9 => f"(1)/(0-v{v - 5}) + (v{v - 7})"
                 _ => unreachable()
             }
-
-            result.push_char('\n')
+            result += f"v{v} = v{v - 1} + {expr}\n"
         }
 
         result
@@ -61,7 +45,7 @@ pub struct CalculatorAst: Bench {
 
     fn prepare(&mut self) { self.text = self.generate_random_program(self.n) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.expressions = Parser::new(self.text).parse()
         self.result +%= self.expressions.len() as% u32
 
@@ -83,7 +67,7 @@ struct Parser {
     fn new(input: String) -> Parser {
         let len = input.byte_len()
         let current_byte = if len > 0 { input.byte_at(0) as% u8 } else { CHAR_EOF }
-        Parser { input: input, len: len, current_byte: current_byte }
+        Parser { input, len, current_byte }
     }
 
     fn parse(&mut self) -> Vec<Node> {
@@ -91,8 +75,7 @@ struct Parser {
             self.skip_whitespace()
             if self.current_byte == CHAR_EOF { break }
 
-            let expr = self.parse_expression()
-            self.expressions.push(expr)
+            self.expressions.push(self.parse_expression())
 
             self.skip_whitespace()
             while self.current_byte == b'\n' {
@@ -105,59 +88,35 @@ struct Parser {
     }
 
     fn parse_expression(&mut self) -> Node {
-        let node = self.parse_term()
-        self.parse_expression_rest(node)
-    }
-
-    fn parse_expression_rest(&mut self, left_node: Node) -> Node {
-        let mut current_node = left_node
-
-        loop {
+        let mut node = self.parse_term()
+        self.skip_whitespace()
+        while matches(self.current_byte, b'+' | b'-') {
+            let op = self.current_byte as char
+            self.advance()
+            node = Node::BinaryOp(op, node, self.parse_term())
             self.skip_whitespace()
-
-            if self.current_byte == b'+' || self.current_byte == b'-' {
-                let op = self.current_byte as char
-                self.advance()
-                let right = self.parse_term()
-                current_node = Node::BinaryOp(op, current_node, right)
-            } else {
-                break
-            }
         }
-
-        current_node
+        node
     }
 
     fn parse_term(&mut self) -> Node {
-        let node = self.parse_factor()
-        self.parse_term_rest(node)
-    }
-
-    fn parse_term_rest(&mut self, left_node: Node) -> Node {
-        let mut current_node = left_node
-
-        loop {
+        let mut node = self.parse_factor()
+        self.skip_whitespace()
+        while matches(self.current_byte, b'*' | b'/' | b'%') {
+            let op = self.current_byte as char
+            self.advance()
+            node = Node::BinaryOp(op, node, self.parse_factor())
             self.skip_whitespace()
-
-            if self.current_byte == b'*' || self.current_byte == b'/' || self.current_byte == b'%' {
-                let op = self.current_byte as char
-                self.advance()
-                let right = self.parse_factor()
-                current_node = Node::BinaryOp(op, current_node, right)
-            } else {
-                break
-            }
         }
-
-        current_node
+        node
     }
 
     fn parse_factor(&mut self) -> Node {
         self.skip_whitespace()
 
-        if self.is_digit(self.current_byte) {
+        if self.current_byte.is_ascii_digit() {
             self.parse_number()
-        } else if self.is_letter(self.current_byte) {
+        } else if self.current_byte.is_ascii_alphabetic() {
             self.parse_variable()
         } else if self.current_byte == b'(' {
             self.advance()
@@ -173,27 +132,21 @@ struct Parser {
 
     fn parse_number(&mut self) -> Node {
         let start = self.pos
-        while self.is_digit(self.current_byte) { self.advance() }
+        while self.current_byte.is_ascii_digit() { self.advance() }
 
-        match self.input.substring(start, self.pos).to_i64() {
-            Some(n) => Node::Number(n)
-            None => Node::Number(0)
-        }
+        Node::Number(self.input.substring(start, self.pos).to_i64().unwrap_or(0))
     }
 
     fn parse_variable(&mut self) -> Node {
         let start = self.pos
-        while self.is_letter(self.current_byte) || self.is_digit(self.current_byte) {
-            self.advance()
-        }
+        while self.current_byte.is_ascii_alphanumeric() { self.advance() }
 
         let var_name = self.input.substring(start, self.pos)
 
         self.skip_whitespace()
         if self.current_byte == b'=' {
             self.advance()
-            let expr = self.parse_expression()
-            return Node::Assignment(var_name, expr)
+            return Node::Assignment(var_name, self.parse_expression())
         }
 
         Node::Variable(var_name)
@@ -201,25 +154,15 @@ struct Parser {
 
     fn advance(&mut self) {
         self.pos += 1
-        if self.pos >= self.len {
-            self.current_byte = CHAR_EOF
+        self.current_byte = if self.pos < self.len {
+            self.input.byte_at(self.pos) as% u8
         } else {
-            self.current_byte = self.input.byte_at(self.pos) as% u8
+            CHAR_EOF
         }
     }
 
     fn skip_whitespace(&mut self) {
-        while self.is_whitespace(self.current_byte) { self.advance() }
-    }
-
-    fn is_digit(&self, byte: u8) -> bool { byte >= b'0' && byte <= b'9' }
-
-    fn is_letter(&self, byte: u8) -> bool {
-        (byte >= b'a' && byte <= b'z') || (byte >= b'A' && byte <= b'Z')
-    }
-
-    fn is_whitespace(&self, byte: u8) -> bool {
-        byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r'
+        while self.current_byte.is_ascii_whitespace() { self.advance() }
     }
 }
 
@@ -231,19 +174,13 @@ pub struct CalculatorInterpreter: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> CalculatorInterpreter {
-        CalculatorInterpreter {
-            n: cfg.int("Calculator::Interpreter", "operations")
-        }
+        CalculatorInterpreter { n: cfg.int("operations") }
     }
 
     fn simple_div(a: i64, b: i64) -> i64 {
         if b == 0 { return 0 }
 
-        if (a >= 0 && b > 0) || (a < 0 && b < 0) {
-            a / b
-        } else {
-            -(magnitude(a) / magnitude(b))
-        }
+        if (a >= 0) == (b > 0) { a / b } else { -(magnitude(a) / magnitude(b)) }
     }
 
     fn simple_mod(a: i64, b: i64) -> i64 {
@@ -252,16 +189,15 @@ pub struct CalculatorInterpreter: Bench {
     }
 
     fn prepare(&mut self) {
-        let mut ast_bench = CalculatorAst::with_operations(self.n)
+        let mut ast_bench = CalculatorAst { n: self.n }
         ast_bench.prepare()
         ast_bench.run(0)
-        self.ast = ast_bench.expressions()
+        self.ast = ast_bench.expressions
     }
 
-    fn run(&mut self, iteration_id: i64) {
-        let mut interpreter = Interpreter::new()
-        let result = interpreter.run(self.ast)
-        self.result +%= result as% u32
+    fn run(&mut self, _: i64) {
+        let mut interpreter = Interpreter {}
+        self.result +%= interpreter.run(self.ast) as% u32
     }
 
     fn checksum(&self) -> u32 { self.result }
@@ -269,8 +205,6 @@ pub struct CalculatorInterpreter: Bench {
 
 struct Interpreter {
     variables: Map<String, i64> = Map::new()
-
-    fn new() -> Interpreter { Interpreter { } }
 
     fn evaluate(&mut self, node: Node) -> i64 {
         match node {

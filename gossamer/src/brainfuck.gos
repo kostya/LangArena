@@ -4,8 +4,6 @@ struct Tape {
     tape: Vec<u8> = #[0; 30_000]
     pos: i64 = 0
 
-    fn new() -> Tape { Tape { } }
-
     fn get(&self) -> u8 { self.tape[self.pos] }
 
     fn inc(&mut self) { self.tape[self.pos] +%= 1 }
@@ -17,9 +15,7 @@ struct Tape {
         if self.pos >= self.tape.len() { self.tape.push(0) }
     }
 
-    fn devance(&mut self) {
-        if self.pos > 0 { self.pos -= 1 }
-    }
+    fn devance(&mut self) { if self.pos > 0 { self.pos -= 1 } }
 }
 
 struct Program {
@@ -51,11 +47,11 @@ struct Program {
             }
         }
 
-        if stack.is_empty() { Some(Program { commands: commands, jumps: jumps }) } else { None }
+        if stack.is_empty() { Some(Program { commands, jumps }) } else { None }
     }
 
     fn run(&self) -> Option<u32> {
-        let mut tape = Tape::new()
+        let mut tape = Tape {}
         let mut pc = 0
         let mut result: u32 = 0
 
@@ -83,10 +79,7 @@ pub struct BrainfuckArray: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> BrainfuckArray {
-        BrainfuckArray {
-            program_text: cfg.str("Brainfuck::Array", "program")
-            warmup_text: cfg.str("Brainfuck::Array", "warmup_program")
-        }
+        BrainfuckArray { program_text: cfg.str("program"), warmup_text: cfg.str("warmup_program") }
     }
 
     fn run_program(&self, source: String) -> Option<u32> {
@@ -98,7 +91,7 @@ pub struct BrainfuckArray: Bench {
         for _ in 0..iterations { let _ = self.run_program(self.warmup_text) }
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         if let Some(value) = self.run_program(self.program_text) {
             self.result +%= value
         }
@@ -120,17 +113,13 @@ struct OpTape {
     pos: i64 = 0
     tape: Vec<u8> = #[0]
 
-    fn new() -> OpTape { OpTape { } }
-
     fn current_cell(&self) -> u8 { self.tape[self.pos] }
 
     fn inc(&mut self) { self.tape[self.pos] +%= 1 }
 
     fn dec(&mut self) { self.tape[self.pos] -%= 1 }
 
-    fn prev(&mut self) {
-        if self.pos > 0 { self.pos -= 1 }
-    }
+    fn prev(&mut self) { if self.pos > 0 { self.pos -= 1 } }
 
     fn next(&mut self) {
         self.pos += 1
@@ -166,7 +155,7 @@ struct OpProgram {
     }
 
     fn run(&self) -> i64 {
-        let mut tape = OpTape::new()
+        let mut tape = OpTape {}
         let mut result: i64 = 0
         self.execute(self.ops, &mut tape, &mut result)
         result
@@ -194,10 +183,7 @@ pub struct BrainfuckRecursion: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> BrainfuckRecursion {
-        BrainfuckRecursion {
-            text: cfg.str("Brainfuck::Recursion", "program")
-            warmup_text: cfg.str("Brainfuck::Recursion", "warmup_program")
-        }
+        BrainfuckRecursion { text: cfg.str("program"), warmup_text: cfg.str("warmup_program") }
     }
 
     fn run_text(&self, text: String) -> i64 { OpProgram::new(text).run() }
@@ -206,7 +192,7 @@ pub struct BrainfuckRecursion: Bench {
         for _ in 0..iterations { self.run_text(self.warmup_text) }
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let value = self.run_text(self.text)
         self.result +%= value as% u32
     }

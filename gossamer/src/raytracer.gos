@@ -15,9 +15,7 @@ struct Vector {
         Vector { x: self.x - other.x, y: self.y - other.y, z: self.z - other.z }
     }
 
-    fn dot(&self, other: Vector) -> f64 {
-        self.x * other.x + self.y * other.y + self.z * other.z
-    }
+    fn dot(&self, other: Vector) -> f64 { self.x * other.x + self.y * other.y + self.z * other.z }
 
     fn normalize(&self) -> Vector { self.scale(1.0 / math::sqrt(self.dot(self))) }
 }
@@ -50,10 +48,7 @@ fn scene() -> Vec<Sphere> {
 }
 
 fn key_light() -> Light {
-    Light {
-        position: Vector { x: 0.7, y: -1.0, z: 1.7 }
-        color: Color { r: 1.0, g: 1.0, b: 1.0 }
-    }
+    Light { position: Vector { x: 0.7, y: -1.0, z: 1.7 }, color: Color { r: 1.0, g: 1.0, b: 1.0 } }
 }
 
 const LUT: [char; 6] = ['.', '-', '+', '*', 'X', 'M']
@@ -66,12 +61,7 @@ pub struct TextRaytracer: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> TextRaytracer {
-        TextRaytracer {
-            w: cfg.int("Etc::TextRaytracer", "w")
-            h: cfg.int("Etc::TextRaytracer", "h")
-            spheres: scene()
-            light: key_light()
-        }
+        TextRaytracer { w: cfg.int("w"), h: cfg.int("h"), spheres: scene(), light: key_light() }
     }
 
     fn intersect(&self, origin: Vector, dir: Vector, sphere: Sphere) -> Option<f64> {
@@ -102,7 +92,7 @@ pub struct TextRaytracer: Bench {
         (math::floor((color.r + color.g + color.b) / 3.0 * 6.0)) as% i64
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let fw = self.w as f64
         let fh = self.h as f64
         let origin = Vector { x: 0.0, y: 0.0, z: 0.0 }

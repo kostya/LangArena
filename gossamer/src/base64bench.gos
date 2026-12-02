@@ -7,15 +7,11 @@ pub struct Base64Encode: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> Base64Encode {
-        let plain = "a".repeat(cfg.int("Base64::Encode", "size"))
-        Base64Encode {
-            source: plain.as_bytes()
-            plain: plain
-            encoded: base64::encode(plain.as_bytes())
-        }
+        let plain = "a".repeat(cfg.int("size"))
+        Base64Encode { source: plain.as_bytes(), plain, encoded: base64::encode(plain.as_bytes()) }
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.encoded = base64::encode(self.source)
         self.result +%= self.encoded.byte_len() as% u32
     }
@@ -35,14 +31,11 @@ pub struct Base64Decode: Bench {
     result: u32 = 0
 
     pub fn new(cfg: Config) -> Base64Decode {
-        let encoded = base64::encode("a".repeat(cfg.int("Base64::Decode", "size")).as_bytes())
-        Base64Decode {
-            encoded: encoded
-            decoded: base64::decode(encoded).unwrap_or(#[])
-        }
+        let encoded = base64::encode("a".repeat(cfg.int("size")).as_bytes())
+        Base64Decode { encoded, decoded: base64::decode(encoded).unwrap_or(#[]) }
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.decoded = base64::decode(self.encoded).unwrap_or(#[])
         self.result +%= self.decoded.len() as% u32
     }

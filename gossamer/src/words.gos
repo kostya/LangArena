@@ -8,10 +8,7 @@ pub struct Words: Bench {
     rng: helper::Rng = helper::Rng::new()
 
     pub fn new(cfg: Config) -> Words {
-        Words {
-            words: cfg.int("Etc::Words", "words")
-            word_len: cfg.int("Etc::Words", "word_len")
-        }
+        Words { words: cfg.int("words"), word_len: cfg.int("word_len") }
     }
 
     fn prepare(&mut self) {
@@ -29,16 +26,11 @@ pub struct Words: Bench {
         self.text = text
     }
 
-    fn run(&mut self, iteration_id: i64) {
-        let mut frequencies: Map<String, i64> = Map::new()
+    fn run(&mut self, _: i64) {
+        let mut frequencies: Map<String, i64> = {}
         for word in self.text.split_whitespace() { frequencies.inc(word) }
 
-        let mut max_word = ""
-        let mut max_count = 0
-        if let Some(top) = frequencies.max_by_key(|entry| entry.1) {
-            max_word = top.0
-            max_count = top.1
-        }
+        let max_word, max_count = frequencies.max_by_key(|entry| entry.1).unwrap_or(("", 0))
 
         self.result +%= max_count as% u32 +% helper::checksum_str(max_word) +% frequencies.len() as% u32
     }

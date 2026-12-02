@@ -2,11 +2,7 @@ use {std::encoding::csv, bench::Bench, config::Config, helper}
 
 const ALPHABET: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-struct Point {
-    x: f64
-    y: f64
-    z: f64
-}
+struct Point { x: f64, y: f64, z: f64 }
 
 pub struct CsvParse: Bench {
     rows: i64
@@ -14,11 +10,7 @@ pub struct CsvParse: Bench {
     result: u32 = 0
     rng: helper::Rng = helper::Rng::new()
 
-    pub fn new(cfg: Config) -> CsvParse {
-        CsvParse {
-            rows: cfg.int("CSV::Parse", "rows")
-        }
-    }
+    pub fn new(cfg: Config) -> CsvParse { CsvParse { rows: cfg.int("rows") } }
 
     fn parse_points(&self) -> Vec<Point> {
         let records = csv::read(self.data).unwrap_or(#[])
@@ -44,19 +36,15 @@ pub struct CsvParse: Bench {
             let z = self.rng.next_float(1.0)
             let y = self.rng.next_float(1.0)
 
-            data.push_str(f"\"point {letter}\\n, \"\"{i % 100}\"\"\",")
-            data.push_str(f"{x:.10},")
-            data.push_str(",")
-            data.push_str(f"{z:.10},")
-            let flag = if i % 2 == 0 { "true" } else { "false" }
-            data.push_str(f"\"[{flag}\\n, {i % 100}]\",")
-            data.push_str(f"{y:.10}\n")
+            let flag = i % 2 == 0
+            data += f"\"point {letter}\\n, \"\"{i % 100}\"\"\",{x:.10},,{z:.10},"
+            data += f"\"[{flag}\\n, {i % 100}]\",{y:.10}\n"
         }
 
         self.data = data
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let points = self.parse_points()
         if points.is_empty() { return }
 
@@ -75,7 +63,5 @@ pub struct CsvParse: Bench {
             helper::checksum_f64(z_sum / count)
     }
 
-    fn checksum(&self) -> u32 {
-        self.result +% helper::checksum_str(self.data)
-    }
+    fn checksum(&self) -> u32 { self.result +% helper::checksum_str(self.data) }
 }

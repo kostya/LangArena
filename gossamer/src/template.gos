@@ -12,64 +12,38 @@ const CITIES: [String; 6] = [
     "New York", "Los Angeles", "Chicago", "Houston", "Phoenix", "San Francisco"
 ]
 
-struct Document {
-    text: String = ""
-    vars: Map<String, String> = Map::new()
-}
-
-fn empty_document() -> Document { Document { } }
+struct Document { text: String = "", vars: Map<String, String> = Map::new() }
 
 fn build_document(count: i64, vars: &mut Map<String, String>) -> String {
-    let mut text = String::new()
     vars.clear()
-
-    text.push_str("<html><body>")
-    text.push_str("<h1>{{TITLE}}</h1>")
-    let _ = vars.insert("TITLE", "Template title")
-    text.push_str("<p>")
-    text.push_str(LOREM)
-    text.push_str("</p>")
-    text.push_str("<table>")
+    vars["TITLE"] = "Template title"
+    let mut text = f"<html><body><h1>{{{{TITLE}}}}</h1><p>{LOREM}</p><table>"
 
     for i in 0..count {
-        if i % 3 == 0 { text.push_str("<!-- {comment} -->") }
-        text.push_str("<tr>")
-        text.push_str(f"<td>{{{{ FIRST_NAME{i} }}}}</td>")
-        text.push_str(f"<td>{{{{LAST_NAME{i}}}}}</td>")
-        text.push_str(f"<td>{{{{  CITY{i}  }}}}</td>")
+        if i % 3 == 0 { text += "<!-- {comment} -->" }
+        text += f"<tr><td>{{{{ FIRST_NAME{i} }}}}</td><td>{{{{LAST_NAME{i}}}}}</td>"
+        text += f"<td>{{{{  CITY{i}  }}}}</td><td>{{balance: {i % 100}}}</td></tr>\n"
 
-        let _ = vars.insert(f"FIRST_NAME{i}", FIRST_NAMES[i % FIRST_NAMES.len()])
-        let _ = vars.insert(f"LAST_NAME{i}", LAST_NAMES[i % LAST_NAMES.len()])
-        let _ = vars.insert(f"CITY{i}", CITIES[i % CITIES.len()])
-
-        text.push_str(f"<td>{{balance: {i % 100}}}</td>")
-        text.push_str("</tr>\n")
+        vars[f"FIRST_NAME{i}"] = FIRST_NAMES[i % FIRST_NAMES.len()]
+        vars[f"LAST_NAME{i}"] = LAST_NAMES[i % LAST_NAMES.len()]
+        vars[f"CITY{i}"] = CITIES[i % CITIES.len()]
     }
 
-    text.push_str("</table>")
-    text.push_str("</body></html>")
-    text
+    text + "</table></body></html>"
 }
 
 pub struct TemplateRegex: Bench {
     count: i64
     placeholder: regex::Pattern = regex::compile("\\{\\{(.*?)\\}\\}")
-    doc: Document
+    doc: Document = Document {}
     rendered: String = ""
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> TemplateRegex {
-        TemplateRegex {
-            count: cfg.int("Template::Regex", "count")
-            doc: empty_document()
-        }
-    }
+    pub fn new(cfg: Config) -> TemplateRegex { TemplateRegex { count: cfg.int("count") } }
 
-    fn prepare(&mut self) {
-        self.doc.text = build_document(self.count, &mut self.doc.vars)
-    }
+    fn prepare(&mut self) { self.doc.text = build_document(self.count, &mut self.doc.vars) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let mut rendered = String::with_capacity(self.doc.text.byte_len())
         let mut cursor = 0
 
@@ -85,29 +59,20 @@ pub struct TemplateRegex: Bench {
         self.result +%= self.rendered.byte_len() as% u32
     }
 
-    fn checksum(&self) -> u32 {
-        self.result +% helper::checksum_str(self.rendered)
-    }
+    fn checksum(&self) -> u32 { self.result +% helper::checksum_str(self.rendered) }
 }
 
 pub struct TemplateParse: Bench {
     count: i64
-    doc: Document
+    doc: Document = Document {}
     rendered: String = ""
     result: u32 = 0
 
-    pub fn new(cfg: Config) -> TemplateParse {
-        TemplateParse {
-            count: cfg.int("Template::Parse", "count")
-            doc: empty_document()
-        }
-    }
+    pub fn new(cfg: Config) -> TemplateParse { TemplateParse { count: cfg.int("count") } }
 
-    fn prepare(&mut self) {
-        self.doc.text = build_document(self.count, &mut self.doc.vars)
-    }
+    fn prepare(&mut self) { self.doc.text = build_document(self.count, &mut self.doc.vars) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let bytes = self.doc.text.as_bytes()
         let len = bytes.len()
         let mut rendered = String::with_capacity(len + len / 2)
@@ -134,7 +99,5 @@ pub struct TemplateParse: Bench {
         self.result +%= self.rendered.byte_len() as% u32
     }
 
-    fn checksum(&self) -> u32 {
-        self.result +% helper::checksum_str(self.rendered)
-    }
+    fn checksum(&self) -> u32 { self.result +% helper::checksum_str(self.rendered) }
 }

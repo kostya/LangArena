@@ -27,12 +27,7 @@ pub struct Jaro: Bench {
     result: u32 = 0
     rng: helper::Rng = helper::Rng::new()
 
-    pub fn new(cfg: Config) -> Jaro {
-        Jaro {
-            count: cfg.int("Distance::Jaro", "count")
-            size: cfg.int("Distance::Jaro", "size")
-        }
-    }
+    pub fn new(cfg: Config) -> Jaro { Jaro { count: cfg.int("count"), size: cfg.int("size") } }
 
     fn jaro(s1: String, s2: String) -> f64 {
         let bytes1 = s1.as_bytes()
@@ -43,18 +38,14 @@ pub struct Jaro: Bench {
 
         if len1 == 0 || len2 == 0 { return 0.0 }
 
-        let longest = if len1 > len2 { len1 } else { len2 }
-        let match_dist = if longest / 2 > 0 { longest / 2 - 1 } else { 0 }
+        let match_dist = (len1.max(len2) / 2 - 1).max(0)
 
         let mut s1_matches: Vec<bool> = #[false; len1]
         let mut s2_matches: Vec<bool> = #[false; len2]
 
         let mut match_count = 0
         for i in 0..len1 {
-            let start = if i > match_dist { i - match_dist } else { 0 }
-            let end = if len2 - 1 < i + match_dist { len2 - 1 } else { i + match_dist }
-
-            for j in start..=end {
+            for j in (i - match_dist).max(0)..=(len2 - 1).min(i + match_dist) {
                 if !s2_matches[j] && bytes1[i] == bytes2[j] {
                     s1_matches[i] = true
                     s2_matches[j] = true
@@ -88,7 +79,7 @@ pub struct Jaro: Bench {
         self.result = 0
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         for (s1, s2) in self.pairs {
             self.result +%= (Jaro::jaro(s1, s2) * 1000.0) as% u32
         }
@@ -105,12 +96,7 @@ pub struct NGram: Bench {
     n: i64 = 4
     rng: helper::Rng = helper::Rng::new()
 
-    pub fn new(cfg: Config) -> NGram {
-        NGram {
-            count: cfg.int("Distance::NGram", "count")
-            size: cfg.int("Distance::NGram", "size")
-        }
-    }
+    pub fn new(cfg: Config) -> NGram { NGram { count: cfg.int("count"), size: cfg.int("size") } }
 
     fn ngram(&self, s1: String, s2: String) -> f64 {
         let s1_bytes = s1.as_bytes()
@@ -121,28 +107,23 @@ pub struct NGram: Bench {
 
         if len1 < self.n || len2 < self.n { return 0.0 }
 
-        let mut grams1: Map<u32, i32> = Map::with_capacity(len1)
+        let mut grams1: Map<u32, i64> = Map::with_capacity(len1)
 
         for i in 0..=len1 - self.n {
             let gram = ((s1_bytes[i] as u32) << 24) | ((s1_bytes[i + 1] as u32) << 16) |
                 ((s1_bytes[i + 2] as u32) << 8) | (s1_bytes[i + 3] as u32)
 
-            grams1.insert(gram, grams1.get(gram).unwrap_or(0) + 1)
+            grams1.inc(gram)
         }
 
-        let mut grams2: Map<u32, i32> = Map::with_capacity(len2)
+        let mut grams2: Map<u32, i64> = Map::with_capacity(len2)
         let mut intersection = 0
 
         for i in 0..=len2 - self.n {
             let gram = ((s2_bytes[i] as u32) << 24) | ((s2_bytes[i + 1] as u32) << 16) |
                 ((s2_bytes[i + 2] as u32) << 8) | (s2_bytes[i + 3] as u32)
 
-            let count2 = grams2.get(gram).unwrap_or(0) + 1
-            grams2.insert(gram, count2)
-
-            if let Some(count1) = grams1.get(gram) {
-                if count2 <= count1 { intersection += 1 }
-            }
+            if grams2.inc(gram) <= grams1.get(gram).unwrap_or(0) { intersection += 1 }
         }
 
         let total = grams1.len() + grams2.len()
@@ -154,7 +135,7 @@ pub struct NGram: Bench {
         self.result = 0
     }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         for (s1, s2) in self.pairs {
             self.result +%= (self.ngram(s1, s2) * 1000.0) as% u32
         }
