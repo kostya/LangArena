@@ -241,16 +241,16 @@ pub struct MazeAStar: Bench {
         let start_idx = idx(start.0, start.1)
         let target_idx = idx(target.0, target.1)
 
-        let mut came_from: Vec<i64> = #[-1; size]
-        let mut g_score: Vec<i64> = #[I32_MAX; size]
-        let mut best_f: Vec<i64> = #[I32_MAX; size]
+        let mut came_from: Vec<i32> = #[-1; size]
+        let mut g_score: Vec<i32> = #[I32_MAX as i32; size]
+        let mut best_f: Vec<i32> = #[I32_MAX as i32; size]
 
         let mut open_set: MinHeap<(i64, i64)> = MinHeap::new()
 
         g_score[start_idx] = 0
         let f_start = self.heuristic(start, target)
         open_set.push((f_start, start_idx))
-        best_f[start_idx] = f_start
+        best_f[start_idx] = f_start as i32
 
         while let Some((_, current_idx)) = open_set.pop() {
             if current_idx == target_idx {
@@ -258,7 +258,7 @@ pub struct MazeAStar: Bench {
                 let mut cur = current_idx
                 while cur != -1 {
                     path.push((cur / width, cur % width))
-                    cur = came_from[cur]
+                    cur = came_from[cur] as i64
                 }
                 path.reverse()
                 return path
@@ -266,7 +266,7 @@ pub struct MazeAStar: Bench {
 
             let current_y = current_idx / width
             let current_x = current_idx % width
-            let current_g = g_score[current_idx]
+            let current_g = g_score[current_idx] as i64
 
             for (ny, nx) in self.maze.cells[current_y][current_x].neighbors {
                 if !self.maze.cells[ny][nx].kind.is_walkable() { continue }
@@ -274,13 +274,13 @@ pub struct MazeAStar: Bench {
                 let neighbor_idx = idx(ny, nx)
                 let tentative_g = current_g + 1
 
-                if tentative_g < g_score[neighbor_idx] {
-                    came_from[neighbor_idx] = current_idx
-                    g_score[neighbor_idx] = tentative_g
+                if tentative_g < g_score[neighbor_idx] as i64 {
+                    came_from[neighbor_idx] = current_idx as i32
+                    g_score[neighbor_idx] = tentative_g as i32
                     let f_new = tentative_g + self.heuristic((ny, nx), target)
 
-                    if f_new < best_f[neighbor_idx] {
-                        best_f[neighbor_idx] = f_new
+                    if f_new < best_f[neighbor_idx] as i64 {
+                        best_f[neighbor_idx] = f_new as i32
                         open_set.push((f_new, neighbor_idx))
                     }
                 }
