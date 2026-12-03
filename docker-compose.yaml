@@ -625,7 +625,7 @@ services:
       dockerfile: docker/gossamer
       args:
         # https://github.com/gossamer-lang/gossamer/releases
-        version: "0.87.0"
+        version: "0.87.3"
     volumes:
       - .:/src
       - ./cache/build/gossamer/target:/src/gossamer/target

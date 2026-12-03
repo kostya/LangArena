@@ -2,24 +2,24 @@ use {bench::Bench, config::Config, helper}
 
 struct SortData {
     size: i64
-    data: Vec<i64>
+    data: Vec<i32>
     result: u32 = 0
     rng: helper::Rng
 
     fn new(cfg: Config) -> SortData {
         let size = cfg.int("size")
         let mut rng = helper::Rng::new()
-        let data = (0..size).map(|_| rng.next_int(1_000_000)).collect()
+        let data = (0..size).map(|_| rng.next_int(1_000_000) as i32).collect()
         SortData { size, data, rng }
     }
 
-    fn sample(&mut self, from: Vec<i64>) {
+    fn sample(&mut self, from: Vec<i32>) {
         let index = self.rng.next_int(self.size)
         self.result +%= from[index] as% u32
     }
 }
 
-fn quick_sort(arr: &mut Vec<i64>, left: i64, right: i64) {
+fn quick_sort(arr: &mut Vec<i32>, left: i64, right: i64) {
     if left >= right { return }
 
     let pivot = arr[(left + right) / 2]
@@ -57,7 +57,7 @@ pub struct SortQuick: Bench {
     fn checksum(&self) -> u32 { self.inner.result }
 }
 
-fn merge(arr: &mut Vec<i64>, temp: &mut Vec<i64>, left: i64, mid: i64, right: i64) {
+fn merge(arr: &mut Vec<i32>, temp: &mut Vec<i32>, left: i64, mid: i64, right: i64) {
     for i in left..=right { temp[i] = arr[i] }
 
     let mut i = left
@@ -82,7 +82,7 @@ fn merge(arr: &mut Vec<i64>, temp: &mut Vec<i64>, left: i64, mid: i64, right: i6
     }
 }
 
-fn merge_sort(arr: &mut Vec<i64>, temp: &mut Vec<i64>, left: i64, right: i64) {
+fn merge_sort(arr: &mut Vec<i32>, temp: &mut Vec<i32>, left: i64, right: i64) {
     if left >= right { return }
     let mid = (left + right) / 2
     merge_sort(arr, temp, left, mid)
@@ -100,7 +100,7 @@ pub struct SortMerge: Bench {
     fn run(&mut self, _: i64) {
         self.inner.sample(self.inner.data)
         let mut t = self.inner.data.clone()
-        let mut temp: Vec<i64> = #[0; t.len()]
+        let mut temp: Vec<i32> = #[0; t.len()]
         merge_sort(&mut t, &mut temp, 0, t.len() - 1)
         self.inner.sample(t)
     }
