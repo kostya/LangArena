@@ -176,15 +176,13 @@ fn ngram_calc(b NGram, s1 string, s2 string) f64 {
 	mut intersection := 0
 
 	for i in 0 .. (len1 - b.n + 1) {
-		gram := (u32(s1_bytes[i]) << 24) | (u32(s1_bytes[i + 1]) << 16) | (u32(s1_bytes[i + 2]) << 8) | u32(s1_bytes[
-			i + 3])
+		gram := (u32(s1_bytes[i]) << 24) | (u32(s1_bytes[i + 1]) << 16) | (u32(s1_bytes[i + 2]) << 8) | u32(s1_bytes[i + 3])
 
 		grams1[gram] = grams1[gram] or { 0 } + 1
 	}
 
 	for i in 0 .. (len2 - b.n + 1) {
-		gram := (u32(s2_bytes[i]) << 24) | (u32(s2_bytes[i + 1]) << 16) | (u32(s2_bytes[i + 2]) << 8) | u32(s2_bytes[
-			i + 3])
+		gram := (u32(s2_bytes[i]) << 24) | (u32(s2_bytes[i + 1]) << 16) | (u32(s2_bytes[i + 2]) << 8) | u32(s2_bytes[i + 3])
 
 		grams2[gram] = grams2[gram] or { 0 } + 1
 

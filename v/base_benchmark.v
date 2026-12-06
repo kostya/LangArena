@@ -27,9 +27,9 @@ pub fn (mut b BaseBenchmark) warmup(mut bench IBenchmark) {
 }
 
 pub fn (b BaseBenchmark) warmup_iterations() i64 {
-	warmup := helper.config_i64(b.class_name, 'warmup_iterations')
-	if warmup > 0 {
-		return warmup
+	w := helper.config_i64(b.class_name, 'warmup_iterations')
+	if w > 0 {
+		return w
 	}
 
 	iters := b.iterations()

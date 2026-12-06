@@ -2,8 +2,7 @@ module json_benchmarks
 
 import benchmark
 import helper
-import json
-import x.json2
+import json2
 import math
 
 type OptsType = int | bool
@@ -78,7 +77,7 @@ fn round_f64(value f64, decimals int) f64 {
 }
 
 pub fn (mut b JsonGenerate) run(iteration_id int) {
-	b.text = json.encode(b.data)
+	b.text = json2.encode(b.data)
 
 	if b.text.starts_with('{"coordinates":') {
 		b.result_val++
@@ -210,7 +209,7 @@ pub fn (mut b JsonParseMapping) prepare() {
 }
 
 pub fn (mut b JsonParseMapping) run(iteration_id int) {
-	j := json.decode(Coordinates, b.text) or { return }
+	j := json2.decode[Coordinates](b.text) or { return }
 
 	mut x_sum := f64(0)
 	mut y_sum := f64(0)

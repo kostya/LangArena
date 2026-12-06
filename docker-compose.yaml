@@ -587,7 +587,7 @@ services:
       dockerfile: docker/v_gcc
       args:
         # https://github.com/vlang/v/releases
-        version: "0.5.1"
+        version: "weekly.2026.50"
     volumes:
       - .:/src
 
@@ -606,7 +606,7 @@ services:
       dockerfile: docker/v_clang
       args:
         # https://github.com/vlang/v/releases
-        version: "0.5.1"
+        version: "weekly.2026.50"
     volumes:
       - .:/src
 

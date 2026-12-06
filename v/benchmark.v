@@ -44,7 +44,7 @@ pub fn run_benchmarks(factories []BenchmarkInfo, single_bench string) {
 		}
 
 		creator := factory_map[bench_name] or {
-			println('Warning: Benchmark \'${bench_name}\' defined in config but not found in code')
+			println("Warning: Benchmark '${bench_name}' defined in config but not found in code")
 			continue
 		}
 
