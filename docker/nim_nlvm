@@ -10,8 +10,9 @@ ENV PATH="/opt/nlvm-linux-$version/bin:$PATH"
 ARG nimversion
 
 RUN curl -fL \
-    "https://nim-lang.org/download/nim-${nimversion}-linux_x64.tar.xz" \
-    | tar -xJ -C /opt
+    "https://github.com/nim-lang/nightlies/releases/download/latest-version-${nimversion}/linux_x64.tar.xz" \
+    | tar -xJ -C /opt \
+    && mv /opt/nim-* /opt/nim
 
-ENV PATH="/opt/nim-${nimversion}/bin:${PATH}"
+ENV PATH="/opt/nim/bin:${PATH}"
 

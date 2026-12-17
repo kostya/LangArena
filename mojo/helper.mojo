@@ -36,13 +36,15 @@ struct Helper:
             val = -val
 
         var int_part = Int(val)
+        var frac_scaled = Int((val - Float64(int_part)) * 10000000.0 + 0.5)
+        if frac_scaled >= 10000000:
+            int_part += 1
+            frac_scaled = 0
+
         result += String(int_part)
         result += "."
 
-        var frac_scaled = Int((val - Float64(int_part)) * 10000000.0 + 0.5)
         var fs = String(frac_scaled)
-        while fs.byte_length() < 7:
-            fs = "0" + fs
-
+        fs = fs.ascii_rjust(7, "0")
         result += fs
         return Helper.checksum_string(result)

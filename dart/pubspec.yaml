@@ -6,6 +6,6 @@ environment:
   sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
-  csv: ^8.0.0
-  collection: ^1.19.0
+  csv: ^8.1.0
+  collection: ^1.19.1
 

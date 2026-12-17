@@ -90,11 +90,15 @@ struct CsvParse(Benchmark):
             result += "-"
             val = -val
         var int_part = Int(val)
+        var frac_scaled = Int((val - Float64(int_part)) * 10000000000.0 + 0.5)
+        if frac_scaled >= 10000000000:
+            int_part += 1
+            frac_scaled = 0
         result += String(int_part)
         result += "."
-        var frac_scaled = Int((val - Float64(int_part)) * 10000000000.0 + 0.5)
         var fs = String(frac_scaled)
         while fs.byte_length() < 10:
-            fs = "0" + fs
+            var padded = "0" + fs
+            fs = padded
         result += fs
         return result

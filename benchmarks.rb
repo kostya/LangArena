@@ -371,7 +371,7 @@ RUNS = [
     version_cmd: "mycc --backend llvm --version",
     dir: "/src/c",
     container: "mycc",
-    group: :prod,
+    group: :hack,
     deps_cmd: "make -f Makefile_mycc deps",
   ),
 

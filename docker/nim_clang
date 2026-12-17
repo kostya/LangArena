@@ -3,8 +3,9 @@ FROM langarena:base_clang
 ARG version
 
 RUN curl -fL \
-    "https://nim-lang.org/download/nim-${version}-linux_x64.tar.xz" \
-    | tar -xJ -C /opt
+    "https://github.com/nim-lang/nightlies/releases/download/latest-version-${version}/linux_x64.tar.xz" \
+    | tar -xJ -C /opt \
+    && mv /opt/nim-* /opt/nim
 
-ENV PATH="/opt/nim-${version}/bin:${PATH}"
+ENV PATH="/opt/nim/bin:${PATH}"
 

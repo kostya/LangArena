@@ -9,8 +9,8 @@ preview = ["pixi-build"]
 [tasks]
 
 [dependencies]
-mojo = "=1.2.0"
-max = ">=0" 
-json = { git = "https://github.com/ehsanmok/json.git", tag = "v0.4.2" }
-moregex = { git = "https://github.com/jgsimard/moregex.git", branch = "main" }
-mojo_csv = ">=1.8.1,<2"
+mojo = ">=1.3.0,<2"
+max = ">=26.8.0,<27" 
+json = { git = "https://github.com/ehsanmok/json.git", tag = "v0.5.0" }
+moregex = { git = "https://github.com/jgsimard/moregex.git", branch = "dev" }
+mojo_csv = ">=1.9.0,<2"

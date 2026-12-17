@@ -17,9 +17,9 @@ struct _Matrix:
     ) -> TileTensor[
         DType.float64,
         type_of(row_major(Int(0), Int(0))),
-        origin_of(self.storage),
+        origin_of(self.storage[0]),
     ]:
-        return {self.storage, row_major(self.n, self.n)}
+        return TileTensor(Span(self.storage), row_major(self.n, self.n))
 
 
 struct MatmulSingle(Benchmark):

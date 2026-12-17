@@ -1,5 +1,9 @@
 FROM langarena:base
 
-RUN curl -fsSL https://pixi.sh/install.sh | sh
+RUN curl -fL -o /tmp/pixi.tar.gz \
+      https://github.com/prefix-dev/pixi/releases/latest/download/pixi-x86_64-unknown-linux-musl.tar.gz \
+    && tar -xzf /tmp/pixi.tar.gz -C /usr/local/bin \
+    && chmod +x /usr/local/bin/pixi \
+    && rm /tmp/pixi.tar.gz
+
 ENV PATH="/root/.pixi/bin:${PATH}"
-#RUN cd /src/mojo && pixi install

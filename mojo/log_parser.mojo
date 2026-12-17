@@ -136,7 +136,9 @@ struct LogParser(Benchmark):
 
         while v > 0:
             var digit = v & 15
-            result = String(hex_chars[byte=digit]) + result
+            var ch = String(hex_chars[byte=digit])
+            var new_result = ch + result
+            result = new_result
             v >>= 4
 
         return result

@@ -5,7 +5,7 @@ lazy val root = (project in file("."))
   .settings(
     name := "scala3-benchmark",
     libraryDependencies ++= Seq(
-      "org.json" % "json" % "20260814",
+      "org.json" % "json" % "20261213",
       "com.alibaba.fastjson2" % "fastjson2" % "2.0.66",
       "com.opencsv" % "opencsv" % "5.12.0"
     ),

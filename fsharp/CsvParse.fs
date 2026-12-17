@@ -35,17 +35,14 @@ type CsvParse() =
             let flag = if i % 2 = 0 then "true" else "false"
             sb.Append($"\"[{flag}\\n, {i % 100}]\",") |> ignore
 
-            sb.Append(y.ToString("F10", CultureInfo.InvariantCulture)).Append('\n') |> ignore
+            sb.Append(y.ToString("F10", CultureInfo.InvariantCulture)).Append('\n')
+            |> ignore
 
         data <- sb.ToString()
 
     member private this.parsePoints(csvData: string) =
         let options =
-            CsvReaderOptions(
-                HasHeader = false,
-                Mode = CsvMode.Rfc4180,
-                Separator = Nullable(',')
-            )
+            CsvReaderOptions(HasHeader = false, Mode = CsvMode.Rfc4180, Separator = Nullable(','))
 
         use csv = CsvReader.FromText(csvData, options)
 

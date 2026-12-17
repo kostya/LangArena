@@ -1,8 +1,10 @@
 FROM langarena:base_clang
 
-ARG version
+ARG version1
+ARG version2
+
 RUN wget --progress=dot:giga -O - \
-    https://github.com/odin-lang/Odin/releases/download/dev-$version/odin-linux-amd64-dev-$version.tar.gz \
+    https://github.com/odin-lang/Odin/releases/download/dev-$version1/odin-linux-amd64-dev-$version2.tar.gz \
     | tar -xz \
     && mv /opt/odin-linux* /opt/odin
 ENV PATH="/opt/odin:${PATH}"

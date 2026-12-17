@@ -14,7 +14,7 @@ dependencies {
     implementation("com.opencsv:opencsv:5.12.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    implementation("org.json:json:20260814")
+    implementation("org.json:json:20261213")
 }
 
 java {
