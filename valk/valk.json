@@ -2,15 +2,15 @@
     "src": "src",
     "require": {
         "valk": {
-            "min": "0.10.0"
+            "min": "0.11.2"
         }
     },
     "dependencies": {
         "csv": {
             "src": "github.com/0xlorenz/valk-csv",
-            "current": "0.3.0",
-            "current_hash": "0b095f1a81246cf39fc516d1ec094a5cb75104e7",
-            "version": "0.3.x"
+            "current": "0.4.0",
+            "current_hash": "0ad8a0399e276c7025d6a81cbd92df31c97358d9",
+            "version": "0.4.x"
         }
     }
 }
