@@ -1,5 +1,5 @@
 package zane;
-import core$;
+import std.core$;
 import arithmetic;
 import huffman;
 import bwt;
@@ -83,11 +83,9 @@ Bool known(name String) {
   return Bool(false);
 }
 
-Unit main() {
-  host Host foreign "arena_system";
+Unit main(host Host, arguments Arguments, threadPool Threads) {
   host!announce();
-  runtime Runtime(@program$runtime);
-  args List<String> = runtime:arguments();
+  args List[String] = arguments:arguments();
   path String=String("../run.js");
   filter String=String("");
   if(args:size()>0) {
@@ -101,8 +99,8 @@ Unit main() {
   nanos Int=Int(0);
   failures Int=Int(0);
   count Int=Int(0);
-  i Int=Int(1);
-  i!to(cfg:count()) {
+  loop(cfg:count()) {
+    (i);
     name String=cfg:name(i);
     if(contains(name, filter)) {
       if(~known(name)) {host!fail("Unknown benchmark: "+name);}
@@ -128,9 +126,9 @@ Unit main() {
         if(name=="Matmul::T16") {
           threads=Int(16);
         }
-        runtime!setThreads(threads) ?? Unit();
+        threadPool!setThreads(threads) ?? Unit();
         result=host!matmul$execute(cfg, name);
-        runtime!setThreadsAuto();
+        threadPool!setThreadsAuto();
       }
       found!elif(contains(name, "CLBG::Fannkuchredux")) {
         result=host!fannkuch$execute(cfg, name);

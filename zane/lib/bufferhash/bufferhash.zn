@@ -1,19 +1,19 @@
 package bufferhash;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type State = #struct {
-  data List<U8>;
+  data List[U8];
   rng Rng;
   result Int;
   crc Bool;
 }
 
 // As Goose's port, the data is a byte list.
-List<U8> filledBytes(n Int) {
-  out List<U8> = List(U8);
-  i Int=Int(1);
-  i!to(n) {
+List[U8] filledBytes(n Int) {
+  out List[U8] = List(U8);
+  loop(n) {
+    (i);
     out!push(U8.wrap(Int(0)));
   }
   return out;
@@ -27,21 +27,21 @@ State(cfg Config, name String) => init {
 }
 
 Unit prepare(this State) mut {
-  i Int=Int(1);
-  i!to(this.data:size()) {
+  loop(this.data:size()) {
+    (i);
     value Int=this.rng!next(Int(256));
     this.data[i]=U8.wrap(value);
   }
   return Unit();
 }
 
-Int crc32(data List<U8>) {
+Int crc32(data List[U8]) {
   crc Int=Int(4294967295);
-  i Int=Int(1);
-  i!to(data:size()) {
+  loop(data:size()) {
+    (i);
     crc=bitXor(crc, Int(data[i]));
-    b Int=Int(1);
-    b!to(Int(8)) {
+    loop(Int(8)) {
+      (b);
       odd Bool=if(bitAnd(crc, Int(1))~=0) {
         crc=bitXor(shiftRightLogical(crc, Int(1)), Int(3988292384));
       }
@@ -57,10 +57,10 @@ Int crc32(data List<U8>) {
 // Goose's port, each of the eight hashes is a 32-bit integer whose
 // arithmetic wraps.
 I32 word(v Int) => I32.wrap(v);
-Int simpleSha(data List<U8>) {
-  hashes Array<I32, 8> = Array([word(Int(1779033703)), word(Int(3144134277)), word(Int(1013904242)), word(Int(2773480762)), word(Int(1359893119)), word(Int(2600822924)), word(Int(528734635)), word(Int(1541459225))]);
-  i Int=Int(1);
-  i!to(data:size()) {
+Int simpleSha(data List[U8]) {
+  hashes Array[I32, 8] = Array([word(Int(1779033703)), word(Int(3144134277)), word(Int(1013904242)), word(Int(2773480762)), word(Int(1359893119)), word(Int(2600822924)), word(Int(528734635)), word(Int(1541459225))]);
+  loop(data:size()) {
+    (i);
     index Int=bitAnd(i-1, Int(7))+1;
     h I32=hashes[index];
     h=shiftLeft(h, I32(5))+h+word(Int(data[i]));
@@ -100,14 +100,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

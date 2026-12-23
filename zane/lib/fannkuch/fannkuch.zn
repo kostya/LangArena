@@ -1,12 +1,12 @@
 package fannkuch;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type Fannkuch = #struct {
   n Int;
-  perm1 List<Int>;
-  perm List<Int>;
-  count List<Int>;
+  perm1 List[Int];
+  perm List[Int];
+  count List[Int];
 }
 
 Fannkuch(n Int) => init {
@@ -18,8 +18,8 @@ Fannkuch(n Int) => init {
 
 /// Fills the lists for the first permutation, 0 to n - 1 in order.
 Unit start(this Fannkuch) mut {
-  i Int = Int(1);
-  i!to(this.n) {
+  loop(this.n) {
+    (i);
     this.perm1!push(i - Int(1));
     this.perm!push(Int(0));
     this.count!push(Int(0));
@@ -33,8 +33,8 @@ Int flip(this Fannkuch) mut {
   if(k == 0) {
     return Int(0);
   }
-  i Int = Int(1);
-  i!to((k + 1) / 2) {
+  loop((k + 1) / 2) {
+    (i);
     j Int = k + Int(2) - i;
     t Int = this.perm[i];
     this.perm[i] = this.perm[j];
@@ -46,14 +46,14 @@ Int flip(this Fannkuch) mut {
 /// Steps to the next permutation from rank `r`, and returns the new rank.
 Int advance(this Fannkuch, from Int) mut {
   r Int = from;
-  step Int = Int(1);
-  step!to(this.n) {
+  loop(this.n) {
+    (step);
     if(r == this.n) {
       return r;
     }
     first Int = this.perm1[Int(1)];
-    i Int = Int(1);
-    i!to(r) {
+    loop(r) {
+      (i);
       this.perm1[i] = this.perm1[i + 1];
     }
     this.perm1[r + 1] = first;
@@ -85,23 +85,23 @@ Unit step(this State, iteration Int) mut {
   n Int=this.n;
   state!start();
   permutations Int = Int(1);
-  f Int = Int(1);
-  f!to(n) {
+  loop(n) {
+    (f);
     permutations = permutations * f;
   }
   checksum Int = Int(0);
   maxFlips Int = Int(0);
   sign Int = Int(1);
   r Int = n;
-  p Int = Int(1);
-  p!to(permutations) {
-    v Int = Int(2);
-    v!to(r) {
+  loop(permutations) {
+    (p);
+    loop(Int(2), r) {
+      (v);
       state.count[v] = v;
     }
     r = Int(1);
-    i Int = Int(1);
-    i!to(n) {
+    loop(n) {
+      (i);
       state.perm[i] = state.perm1[i];
     }
     flips Int = state!flip();
@@ -129,14 +129,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

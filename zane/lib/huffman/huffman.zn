@@ -1,6 +1,6 @@
 package huffman;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 import codec$;
 // As Goose's node: narrow fields and a leaf flag, so that a node is 16
@@ -26,11 +26,11 @@ Node(frequency Int, value Int, left Int, right Int) => init {
 }
 
 type Tree = #struct {
-  nodes List<Node>;
-  queue List<Int>;
+  nodes List[Node];
+  queue List[Int];
   root Int;
-  lengths List<Int>;
-  codes List<Int>;
+  lengths List[Int];
+  codes List[Int];
 }
 
 Tree() => init {
@@ -44,8 +44,8 @@ Tree() => init {
 Int position(this Tree, frequency Int, strict Bool) {
   low Int=Int(1);
   high Int=this.queue:size()+1;
-  k Int=Int(1);
-  k!to(this.queue:size()+1) {
+  loop(this.queue:size()+1) {
+    (k);
     if(low>=high) {
       return low;
     }
@@ -71,8 +71,8 @@ Unit insert(this Tree, node Int, strict Bool) mut {
   copy Int=node;
   this.queue!push(copy);
   i Int=this.queue:size();
-  k Int=Int(1);
-  k!to(this.queue:size()-position) {
+  loop(this.queue:size()-position) {
+    (k);
     this.queue[i]=this.queue[i-1];
     i=i-1;
   }
@@ -80,9 +80,9 @@ Unit insert(this Tree, node Int, strict Bool) mut {
   return Unit();
 }
 
-Unit build(this Tree, frequencies List<Int>) mut {
-  i Int=Int(1);
-  i!to(Int(256)) {
+Unit build(this Tree, frequencies List[Int]) mut {
+  loop(Int(256)) {
+    (i);
     if(frequencies[i]>0) {
       this.nodes!push(Node(frequencies[i], i-1, Int(0), Int(0)));
       index Int=this.nodes:size();
@@ -98,8 +98,8 @@ Unit build(this Tree, frequencies List<Int>) mut {
     return Unit();
   }
   bound Int=this.queue:size();
-  j Int=Int(1);
-  j!to(bound-1) {
+  loop(bound-1) {
+    (j);
     left Int=this.queue!remove(Int(1));
     right Int=this.queue!remove(Int(1));
     frequency Int=Int(this.nodes[left].frequency)+Int(this.nodes[right].frequency);
@@ -113,21 +113,21 @@ Unit build(this Tree, frequencies List<Int>) mut {
   return Unit();
 }
 
-Unit codes(this Tree, index Int, code Int, length Int) mut {
+Unit codes(this Tree, index Int, code Int, depth Int) mut {
   node Node=this.nodes[index];
   value Int=Int(node.value);
   leaf Bool=if(node.leaf) {
-    if(length>0 or value~=0) {
-      this.lengths[value+1]=length;
+    if(depth>0 or value~=0) {
+      this.lengths[value+1]=depth;
       this.codes[value+1]=code;
     }
   }
   leaf:else() {
     if(node.left>0) {
-      this!codes(Int(node.left), code*2, length+1);
+      this!codes(Int(node.left), code*2, depth+1);
     }
     if(node.right>0) {
-      this!codes(Int(node.right), code*2+1, length+1);
+      this!codes(Int(node.right), code*2+1, depth+1);
     }
   }
   return Unit();
@@ -136,17 +136,17 @@ Unit codes(this Tree, index Int, code Int, length Int) mut {
 type Encoded = struct {
   data String;
   bits Int;
-  frequencies List<Int>;
+  frequencies List[Int];
 }
 
-Encoded(data String, bits Int, frequencies List<Int>) => init {
+Encoded(data String, bits Int, frequencies List[Int]) => init {
   data;
   bits;
   frequencies;
 }
 
 Encoded encode(input String) {
-  freq List<Int> = frequencies(input);
+  freq List[Int] = byteCounts(input);
   if(length(input)==0) {
     return Encoded(String(""), Int(0), freq);
   }
@@ -155,17 +155,17 @@ Encoded encode(input String) {
   root Int=tree.root;
   tree!codes(root, Int(0), Int(0));
   // The pending byte and its bit count stay in locals, as in C's encoder.
-  out List<U8> = List(U8);
+  out List[U8] = List(U8);
   pending Int=Int(0);
   position Int=Int(0);
   written Int=Int(0);
-  i Int=Int(1);
-  i!to(input:byteCount()) {
+  loop(input:byteCount()) {
+    (i);
     value Int=Int(input:byteAt(i))+1;
     code Int=tree.codes[value];
     codeLength Int=tree.lengths[value];
-    j Int=Int(1);
-    j!to(codeLength) {
+    loop(codeLength) {
+      (j);
       pending=pending*2+bitAnd(shiftRightLogical(code, codeLength-j), Int(1));
       position=position+1;
       if(position==8) {
@@ -184,8 +184,8 @@ Encoded encode(input String) {
 
 // The decoded bytes, as Goose's port gives them back: a byte list, which
 // is a String only where one is compared.
-List<U8> decode(encoded Encoded) {
-  out List<U8> = List(U8);
+List[U8] decode(encoded Encoded) {
+  out List[U8] = List(U8);
   if(encoded.bits==0) {
     return out;
   }
@@ -198,11 +198,11 @@ List<U8> decode(encoded Encoded) {
   // Every whole byte's 8 bits in a loop of a constant count, as Goose's
   // `for j in 8`; the last byte's bits after.
   whole Int=min(data:byteCount(), remaining/8);
-  i Int=Int(1);
-  i!to(whole) {
+  loop(whole) {
+    (i);
     value Int=Int(data:byteAt(i));
-    b Int=Int(1);
-    b!to(Int(8)) {
+    loop(Int(8)) {
+      (b);
       bit Int=bitAnd(shiftRightLogical(value, Int(8)-b), Int(1));
       branch Bool=if(bit==0) {
         current=Int(tree.nodes[current].left);
@@ -220,8 +220,8 @@ List<U8> decode(encoded Encoded) {
   remaining=remaining-whole*8;
   if(remaining>0 and whole<data:byteCount()) {
     value Int=Int(data:byteAt(whole+1));
-    b Int=Int(1);
-    b!to(min(Int(8), remaining)) {
+    loop(min(Int(8), remaining)) {
+      (b);
       bit Int=bitAnd(shiftRightLogical(value, Int(8)-b), Int(1));
       branch Bool=if(bit==0) {
         current=Int(tree.nodes[current].left);
@@ -243,7 +243,7 @@ type State = #struct {
   n Int;
   data String;
   encoded Encoded;
-  decoded List<U8>;
+  decoded List[U8];
   result Int;
   decode Bool;
 }
@@ -296,14 +296,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

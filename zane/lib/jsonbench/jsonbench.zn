@@ -1,6 +1,6 @@
 package jsonbench;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type Point = struct {
   x Float;
@@ -35,8 +35,8 @@ State(cfg Config, name String) => init {
 }
 
 Unit prepare(this State) mut {
-  i Int=Int(1);
-  i!to(this.coords) {
+  loop(this.coords) {
+    (i);
     x Float=roundEven(this.rng!nextFloat()*Float(100000000.0))/Float(100000000.0);
     y Float=roundEven(this.rng!nextFloat()*Float(100000000.0))/Float(100000000.0);
     z Float=roundEven(this.rng!nextFloat()*Float(100000000.0))/Float(100000000.0);
@@ -60,21 +60,21 @@ Unit step(this State, iteration Int) mut {
     y Float=Float(0.0);
     z Float=Float(0.0);
     native Bool=if(this.mapping) {
-      points List<Point> = List(Point);
-      i Int=Int(1);
-      i!to(doc:count()) {
+      points List[Point] = List(Point);
+      loop(doc:count()) {
+        (i);
         points!push(Point(doc:get(i, Int(0)), doc:get(i, Int(1)), doc:get(i, Int(2))));
       }
-      j Int=Int(1);
-      j!to(points:size()) {
+      loop(points:size()) {
+        (j);
         x=x+points[j].x;
         y=y+points[j].y;
         z=z+points[j].z;
       }
     }
     native:else() {
-      i Int=Int(1);
-      i!to(doc:count()) {
+      loop(doc:count()) {
+        (i);
         x=x+doc:get(i, Int(0));
         y=y+doc:get(i, Int(1));
         z=z+doc:get(i, Int(2));
@@ -99,14 +99,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

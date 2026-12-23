@@ -1,9 +1,9 @@
 package brainfuck;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
-type Tape = #struct {
-  bytes List<U8>;
+type Tape = struct {
+  bytes List[U8];
   position Int;
   result Int;
 }
@@ -67,15 +67,15 @@ Unit arrayCommand(this Tape, op Int) mut {
 // pointers: block 1 is the program, and each loop's body is a block of its
 // own. In a block, a command is its byte and a loop is its body's block,
 // negated.
-List<List<Int>> blocks(text String) {
-  program List<List<Int>> = List(List<Int>);
+List[List[Int]] blocks(text String) {
+  program List[List[Int]] = List(List[Int]);
   program!push(List(Int));
   // The blocks the loops being read were opened in, innermost last.
-  open List<Int> = List(Int);
+  open List[Int] = List(Int);
   current Int=Int(1);
   active Bool=Bool(true);
-  i Int=Int(1);
-  i!to(length(text)) {
+  loop(length(text)) {
+    (i);
     // A copy: `if` borrows its condition, and its block writes `active`.
     reading Bool=active;
     if(reading) {
@@ -107,16 +107,16 @@ List<List<Int>> blocks(text String) {
 // runRecursive's machine: the tape, the program, the op it is at, and the
 // ops to go back to when each loop it is in ends, as an explicit stack in
 // place of C's recursion.
-type TreeMachine = #struct {
+type TreeMachine = struct {
   tape Tape;
-  program List<List<Int>>;
+  program List[List[Int]];
   block Int;
   index Int;
-  returnBlocks List<Int>;
-  returnIndices List<Int>;
+  returnBlocks List[Int];
+  returnIndices List[Int];
 }
 
-TreeMachine(program List<List<Int>>) => init {
+TreeMachine(program List[List[Int]]) => init {
   tape=Tape();
   program;
   block=Int(1);
@@ -126,14 +126,14 @@ TreeMachine(program List<List<Int>>) => init {
 }
 
 // runArray's machine: the tape, the commands, their jumps and the counter.
-type ArrayMachine = #struct {
+type ArrayMachine = struct {
   tape Tape;
-  commands List<Int>;
-  jumps List<Int>;
+  commands List[Int];
+  jumps List[Int];
   pc Int;
 }
 
-ArrayMachine(commands List<Int>, jumps List<Int>) => init {
+ArrayMachine(commands List[Int], jumps List[Int]) => init {
   tape=Tape();
   commands;
   jumps;
@@ -141,18 +141,18 @@ ArrayMachine(commands List<Int>, jumps List<Int>) => init {
 }
 
 Int runArray(source String) {
-  commands List<Int> = List(Int);
-  i Int=Int(1);
-  i!to(length(source)) {
+  commands List[Int] = List(Int);
+  loop(length(source)) {
+    (i);
     c Int=byte(source, i);
     if(c==43 or c==45 or c==62 or c==60 or c==46 or c==91 or c==93 or c==44) {
       commands!push(c);
     }
   }
-  jumps List<Int> = filled(commands:size(), Int(0));
-  stack List<Int> = List(Int);
-  j Int=Int(1);
-  j!to(commands:size()) {
+  jumps List[Int] = filled(commands:size(), Int(0));
+  stack List[Int] = List(Int);
+  loop(commands:size()) {
+    (j);
     if(commands[j]==91) {
       stack!push(j);
     }
@@ -221,7 +221,7 @@ Int runRecursive(source String) {
     ended:else() {
       op Int=this.program[this.block][this.index];
       this.index=this.index+1;
-      loop Bool=if(op<0) {
+      entered Bool=if(op<0) {
         // A loop whose cell is zero is not entered.
         if(this.tape.bytes[this.tape.position]~=U8(0)) {
           this.returnBlocks!push(this.block);
@@ -230,7 +230,7 @@ Int runRecursive(source String) {
           this.index=Int(1);
         }
       }
-      loop:else() {
+      entered:else() {
         this.tape!command(op);
       }
     }
@@ -286,8 +286,8 @@ Unit resetRandom(this State) mut {
 
 Bool balanced(source String) {
   depth Int=Int(0);
-  i Int=Int(1);
-  i!to(length(source)) {
+  loop(length(source)) {
+    (i);
     value Int=byte(source,i);
     if(value==91) {depth=depth+1;}
     if(value==93) {
@@ -309,14 +309,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!warm(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

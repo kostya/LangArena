@@ -1,6 +1,6 @@
 package mandelbrot;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type State = #struct {
   w Int;
@@ -23,8 +23,8 @@ Bool inside(cr Float, ci Float) {
   zi Float=Float(0.0);
   tr Float=Float(0.0);
   ti Float=Float(0.0);
-  k Int=Int(1);
-  k!to(Int(50)) {
+  loop(Int(50)) {
+    (k);
     if(tr+ti>Float(4.0)) {
       return Bool(false);
     }
@@ -40,11 +40,11 @@ Unit step(this State, iteration Int) mut {
   this.output!append("P4\n"+String(this.w)+" "+String(this.h)+"\n");
   bits Int=Int(0);
   acc Int=Int(0);
-  y Int=Int(0);
-  y!to(this.h-1) {
+  loop(Int(0), this.h-1) {
+    (y);
     ci Float=Float(2.0)*Float(y)/Float(this.h)-Float(1.0);
-    x Int=Int(0);
-    x!to(this.w-1) {
+    loop(Int(0), this.w-1) {
+      (x);
       cr Float=Float(2.0)*Float(x)/Float(this.w)-Float(1.5);
       acc=acc*2;
       if(inside(cr, ci)) {
@@ -82,14 +82,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

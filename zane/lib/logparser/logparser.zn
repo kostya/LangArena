@@ -1,8 +1,8 @@
 package logparser;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
-import regex;
+import std.regex;
 String methods(index Int) {
   if(index==0) {
     return String("GET");
@@ -129,7 +129,7 @@ Int status(index Int) {
 type State = #struct {
   lines Int;
   log String;
-  patterns List<regex$Regex>;
+  patterns List[regex$Regex];
   result Int;
 }
 
@@ -163,16 +163,16 @@ Unit prepare(this State) mut {
   this!pattern("session[_-]?id=[^&[:space:]\"]+");
   this!pattern("[[][0-9]+/[[:alnum:]_]+/[0-9]+:1[3-7]:[0-9]+:[0-9]+ [+-][0-9]+[]]");
   out Buffer=buffer(Int(0), Int(0));
-  i Int=Int(0);
-  i!to(this.lines-1) {
+  loop(Int(0), this.lines-1) {
+    (i);
     out!append("192.168.1."+String(rem(i, Int(255))+1)+" - - ["+String(rem(i, Int(31)))+"/Oct/2023:"+String(rem(i, Int(60)))+":55:36 +0000] \""+methods(rem(i, Int(4)))+" ");
     branch Bool=if(rem(i, Int(3))==0) {
       out!append("/login?email="+users(rem(i, Int(8)))+String(rem(i, Int(100)))+"@"+domains(rem(i, Int(6)))+"&password=secret"+String(rem(i, Int(10000))));
     }
     branch!elif(rem(i, Int(5))==0) {
       out!append("/api/data?token=");
-      j Int=Int(1);
-      j!to(rem(i, Int(3))+1) {
+      loop(rem(i, Int(3))+1) {
+        (j);
         out!append("abcdef123456");
       }
     }
@@ -189,8 +189,8 @@ Unit prepare(this State) mut {
 }
 
 Unit step(this State, iteration Int) mut {
-  i Int=Int(1);
-  i!to(this.patterns:size()) {
+  loop(this.patterns:size()) {
+    (i);
     this.result=u32(this.result+this.patterns[i]:count(this.log));
   }
   return Unit();
@@ -209,14 +209,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

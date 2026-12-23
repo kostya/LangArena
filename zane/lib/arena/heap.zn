@@ -1,5 +1,5 @@
 package arena;
-import core$;
+import std.core$;
 // A vertex is a graph or maze index, and a priority is a path cost plus a
 // distance estimate, both well below 2^31 for any workload that fits in
 // memory, so entries are stored at 32 bits.
@@ -14,7 +14,7 @@ Entry(vertex I32, priority I32) => init {
 }
 
 type Heap = #struct {
-  items List<Entry>;
+  items List[Entry];
   heapSize Int;
 }
 
@@ -25,8 +25,8 @@ Heap() => init {
 
 Int bubble(this Heap, index Int, priority I32) mut {
   i Int=index;
-  k Int=Int(1);
-  k!to(this.heapSize) {
+  loop(this.heapSize) {
+    (k);
     if(i<=1) {
       return i;
     }
@@ -59,8 +59,8 @@ Unit push(this Heap, vertexValue Int, priorityValue Int) mut {
 Int sink(this Heap) mut {
   i Int=Int(1);
   bound Int=this.heapSize;
-  k Int=Int(1);
-  k!to(bound) {
+  loop(bound) {
+    (k);
     left Int=i*2;
     right Int=i*2+1;
     smallest Int=i;

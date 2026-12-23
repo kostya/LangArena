@@ -1,6 +1,6 @@
 package sieve;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type State = #struct {
   limit Int;
@@ -19,15 +19,15 @@ Unit prepare(this State) mut {
 Unit step(this State, iteration Int) mut {
   if(this.limit<2) {return Unit();}
   // As Goose's `u8[>..]`, a byte list.
-  primes List<U8> = List(this.limit+1, U8.wrap(Int(1)));
+  primes List[U8] = List(this.limit+1, U8.wrap(Int(1)));
   primes[Int(1)]=U8.wrap(Int(0));
   primes[Int(2)]=U8.wrap(Int(0));
-  p Int=Int(2);
-  p!to(Int.truncate(sqrt(Float(this.limit)))) {
+  loop(Int(2), Int.truncate(sqrt(Float(this.limit)))) {
+    (p);
     if(Int(primes[p+1])==1) {
       multiple Int=p*p;
-      k Int=Int(1);
-      k!to((this.limit-multiple)/p+1) {
+      loop((this.limit-multiple)/p+1) {
+        (k);
         primes[multiple+1]=U8.wrap(Int(0));
         multiple=multiple+p;
       }
@@ -36,8 +36,8 @@ Unit step(this State, iteration Int) mut {
   last Int=Int(2);
   count Int=Int(1);
   n Int=Int(3);
-  k Int=Int(1);
-  k!to((this.limit-1)/2) {
+  loop((this.limit-1)/2) {
+    (k);
     if(Int(primes[n+1])==1) {
       last=n;
       count=count+1;
@@ -61,14 +61,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

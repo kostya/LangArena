@@ -1,5 +1,5 @@
 package test;
-import core$;
+import std.core$;
 import arena$;
 import bwt;
 import huffman;
@@ -23,19 +23,18 @@ Unit roundTrip(this Host, text String) mut {
   this!require(base64Decode(base64Encode(text))==text, String("Base64 round trip"));
   return Unit();
 }
-Unit main() {
-  host Host foreign "arena_system";
+Unit main(host Host) {
   host!roundTrip(String(""));
   host!roundTrip(String("A"));
   host!roundTrip(String("AAAAAAAAAAAAAAAAAAAAAAAA"));
   host!roundTrip(String("ABRACADABRA"));
   data Buffer=buffer(Int(0), Int(0));
-  i Int=Int(0);i!to(Int(255)) {data!push(i);}
+  loop(Int(0), Int(255)) {(i);data!push(i);}
   host!roundTrip(data:string());
-  j Int=Int(1);j!to(Int(3)) {snapshot String=data:string();data!append(snapshot);}
+  loop(Int(3)) {(j);snapshot String=data:string();data!append(snapshot);}
   host!roundTrip(data:string());
   rng Rng=Rng();random Buffer=buffer(Int(0),Int(0));
-  k Int=Int(1);k!to(Int(1001)) {value Int=rng!next(Int(256));random!push(value);}
+  loop(Int(1001)) {(k);value Int=rng!next(Int(256));random!push(value);}
   host!roundTrip(random:string());
   anchored Regex=regex(String("^a"),Bool(false));
   host!require(anchored:count(String("aaa"))==1, String("Regex start anchor"));
@@ -44,14 +43,14 @@ Unit main() {
   host!require(base64Decode(String("TQ=="))==String("M"),String("Base64 double padding"));
   host!require(base64Decode(String("TWE="))==String("Ma"),String("Base64 single padding"));
   largeInput Buffer=buffer(Int(0),Int(0));
-  sample Int=Int(1);
-  sample!to(Int(500000)) {
+  loop(Int(500000)) {
+    (sample);
     value Int=rng!next(Int(256));
     largeInput!push(value);
   }
   largeEncoded lzw$Encoded=lzw$encode(largeInput:string());
   host!require(String(lzw$decode(largeEncoded))==largeInput:string(),String("LZW dictionary saturation"));
-  lastRow List<Float> = csvbench$points(String("label,1,,2,meta,3"));
+  lastRow List[Float] = csvbench$points(String("label,1,,2,meta,3"));
   host!require(lastRow:size()==3, String("CSV row without a final line break"));
   host!require(lastRow[1]==Float(1.0) and lastRow[2]==Float(3.0) and lastRow[3]==Float(2.0), String("CSV row without a final line break: x, y, z"));
   host!require(csvbench$points(String("label,1,,2,meta,3\n")):size()==3, String("CSV row with a final line break"));

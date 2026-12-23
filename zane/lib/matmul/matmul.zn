@@ -1,19 +1,19 @@
 package matmul;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type Matrix = struct {
-  rows List<List<Float>>;
+  rows List[List[Float]];
 }
 
 Matrix(n Int) {
-  rows List<List<Float>> = List(List<Float>);
+  rows List[List[Float]] = List(List[Float]);
   tmp Float=Float(1.0)/Float(n)/Float(n);
-  i Int=Int(0);
-  i!to(n-1) {
-    row List<Float> = List(Float);
-    j Int=Int(0);
-    j!to(n-1) {
+  loop(Int(0), n-1) {
+    (i);
+    row List[Float] = List(Float);
+    loop(Int(0), n-1) {
+      (j);
       row!push(tmp*Float(i-j)*Float(i+j));
     }
     rows!push(row);
@@ -41,13 +41,13 @@ Unit prepare(this State) mut {
   return Unit();
 }
 
-List<List<Float>> transpose(b Matrix) {
-  rows List<List<Float>> = List(List<Float>);
-  i Int=Int(1);
-  i!to(b.rows:size()) {
-    row List<Float> = List(Float);
-    j Int=Int(1);
-    j!to(b.rows:size()) {
+List[List[Float]] transpose(b Matrix) {
+  rows List[List[Float]] = List(List[Float]);
+  loop(b.rows:size()) {
+    (i);
+    row List[Float] = List(Float);
+    loop(b.rows:size()) {
+      (j);
       row!push(b.rows[j][i]);
     }
     rows!push(row);
@@ -55,16 +55,16 @@ List<List<Float>> transpose(b Matrix) {
   return rows;
 }
 
-List<List<Float>> multiplyRows(a Matrix, t List<List<Float>>, start Int, end Int) {
-  out List<List<Float>> = List(List<Float>);
-  i Int=start;
-  i!to(end) {
-    row List<Float> = List(Float);
-    j Int=Int(1);
-    j!to(t:size()) {
+List[List[Float]] multiplyRows(a Matrix, t List[List[Float]], start Int, end Int) {
+  out List[List[Float]] = List(List[Float]);
+  loop(start, end) {
+    (i);
+    row List[Float] = List(Float);
+    loop(t:size()) {
+      (j);
       value Float=Float(0.0);
-      k Int=Int(1);
-      k!to(t:size()) {
+      loop(t:size()) {
+        (k);
         value=value+a.rows[i][k]*t[j][k];
       }
       row!push(value);
@@ -78,16 +78,16 @@ List<List<Float>> multiplyRows(a Matrix, t List<List<Float>>, start Int, end Int
 // every row, from those rows of the transpose, so that a worker reads only
 // its own part of it (a tile of the transpose that stays in cache across
 // the rows); an empty range gives empty rows.
-List<List<Float>> multiplyColumns(a Matrix, t List<List<Float>>, first Int, last Int) {
-  out List<List<Float>> = List(List<Float>);
-  i Int=Int(1);
-  i!to(a.rows:size()) {
-    row List<Float> = List(Float);
-    j Int=first;
-    j!to(last) {
+List[List[Float]] multiplyColumns(a Matrix, t List[List[Float]], first Int, last Int) {
+  out List[List[Float]] = List(List[Float]);
+  loop(a.rows:size()) {
+    (i);
+    row List[Float] = List(Float);
+    loop(first, last) {
+      (j);
       value Float=Float(0.0);
-      k Int=Int(1);
-      k!to(t:size()) {
+      loop(t:size()) {
+        (k);
         value=value+a.rows[i][k]*t[j][k];
       }
       row!push(value);
@@ -97,17 +97,17 @@ List<List<Float>> multiplyColumns(a Matrix, t List<List<Float>>, first Int, last
   return out;
 }
 
-List<List<Float>> parallel4(a Matrix, t List<List<Float>>) {
+List[List[Float]] parallel4(a Matrix, t List[List[Float]]) {
   n Int=a.rows:size();
   width Int=(n+3)/4;
-  chunk0 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*0)+1, min(n, width*1));
-  chunk1 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*1)+1, min(n, width*2));
-  chunk2 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*2)+1, min(n, width*3));
-  chunk3 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*3)+1, min(n, width*4));
-  out List<List<Float>> = List(List<Float>);
-  i Int=Int(1);
-  i!to(n) {
-    row List<Float> = List(Float);
+  chunk0 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*0)+1, min(n, width*1));
+  chunk1 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*1)+1, min(n, width*2));
+  chunk2 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*2)+1, min(n, width*3));
+  chunk3 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*3)+1, min(n, width*4));
+  out List[List[Float]] = List(List[Float]);
+  loop(n) {
+    (i);
+    row List[Float] = List(Float);
     row!appendRange(chunk0[i], Int(1), chunk0[i]:size());
     row!appendRange(chunk1[i], Int(1), chunk1[i]:size());
     row!appendRange(chunk2[i], Int(1), chunk2[i]:size());
@@ -117,21 +117,21 @@ List<List<Float>> parallel4(a Matrix, t List<List<Float>>) {
   return out;
 }
 
-List<List<Float>> parallel8(a Matrix, t List<List<Float>>) {
+List[List[Float]] parallel8(a Matrix, t List[List[Float]]) {
   n Int=a.rows:size();
   width Int=(n+7)/8;
-  chunk0 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*0)+1, min(n, width*1));
-  chunk1 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*1)+1, min(n, width*2));
-  chunk2 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*2)+1, min(n, width*3));
-  chunk3 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*3)+1, min(n, width*4));
-  chunk4 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*4)+1, min(n, width*5));
-  chunk5 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*5)+1, min(n, width*6));
-  chunk6 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*6)+1, min(n, width*7));
-  chunk7 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*7)+1, min(n, width*8));
-  out List<List<Float>> = List(List<Float>);
-  i Int=Int(1);
-  i!to(n) {
-    row List<Float> = List(Float);
+  chunk0 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*0)+1, min(n, width*1));
+  chunk1 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*1)+1, min(n, width*2));
+  chunk2 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*2)+1, min(n, width*3));
+  chunk3 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*3)+1, min(n, width*4));
+  chunk4 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*4)+1, min(n, width*5));
+  chunk5 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*5)+1, min(n, width*6));
+  chunk6 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*6)+1, min(n, width*7));
+  chunk7 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*7)+1, min(n, width*8));
+  out List[List[Float]] = List(List[Float]);
+  loop(n) {
+    (i);
+    row List[Float] = List(Float);
     row!appendRange(chunk0[i], Int(1), chunk0[i]:size());
     row!appendRange(chunk1[i], Int(1), chunk1[i]:size());
     row!appendRange(chunk2[i], Int(1), chunk2[i]:size());
@@ -145,29 +145,29 @@ List<List<Float>> parallel8(a Matrix, t List<List<Float>>) {
   return out;
 }
 
-List<List<Float>> parallel16(a Matrix, t List<List<Float>>) {
+List[List[Float]] parallel16(a Matrix, t List[List[Float]]) {
   n Int=a.rows:size();
   width Int=(n+15)/16;
-  chunk0 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*0)+1, min(n, width*1));
-  chunk1 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*1)+1, min(n, width*2));
-  chunk2 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*2)+1, min(n, width*3));
-  chunk3 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*3)+1, min(n, width*4));
-  chunk4 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*4)+1, min(n, width*5));
-  chunk5 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*5)+1, min(n, width*6));
-  chunk6 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*6)+1, min(n, width*7));
-  chunk7 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*7)+1, min(n, width*8));
-  chunk8 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*8)+1, min(n, width*9));
-  chunk9 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*9)+1, min(n, width*10));
-  chunk10 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*10)+1, min(n, width*11));
-  chunk11 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*11)+1, min(n, width*12));
-  chunk12 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*12)+1, min(n, width*13));
-  chunk13 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*13)+1, min(n, width*14));
-  chunk14 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*14)+1, min(n, width*15));
-  chunk15 List<List<Float>> = spawn multiplyColumns(a, t, min(n, width*15)+1, min(n, width*16));
-  out List<List<Float>> = List(List<Float>);
-  i Int=Int(1);
-  i!to(n) {
-    row List<Float> = List(Float);
+  chunk0 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*0)+1, min(n, width*1));
+  chunk1 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*1)+1, min(n, width*2));
+  chunk2 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*2)+1, min(n, width*3));
+  chunk3 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*3)+1, min(n, width*4));
+  chunk4 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*4)+1, min(n, width*5));
+  chunk5 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*5)+1, min(n, width*6));
+  chunk6 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*6)+1, min(n, width*7));
+  chunk7 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*7)+1, min(n, width*8));
+  chunk8 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*8)+1, min(n, width*9));
+  chunk9 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*9)+1, min(n, width*10));
+  chunk10 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*10)+1, min(n, width*11));
+  chunk11 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*11)+1, min(n, width*12));
+  chunk12 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*12)+1, min(n, width*13));
+  chunk13 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*13)+1, min(n, width*14));
+  chunk14 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*14)+1, min(n, width*15));
+  chunk15 List[List[Float]] = spawn multiplyColumns(a, t, min(n, width*15)+1, min(n, width*16));
+  out List[List[Float]] = List(List[Float]);
+  loop(n) {
+    (i);
+    row List[Float] = List(Float);
     row!appendRange(chunk0[i], Int(1), chunk0[i]:size());
     row!appendRange(chunk1[i], Int(1), chunk1[i]:size());
     row!appendRange(chunk2[i], Int(1), chunk2[i]:size());
@@ -190,9 +190,9 @@ List<List<Float>> parallel16(a Matrix, t List<List<Float>>) {
 }
 
 Unit step(this State, iteration Int) mut {
-  t List<List<Float>> = transpose(this.b);
+  t List[List[Float]] = transpose(this.b);
   n Int=this.a.rows:size();
-  c List<List<Float>> = List(List<Float>);
+  c List[List[Float]] = List(List[Float]);
   workers Int=this.threads;
   single Bool=if(workers==1) {
     c=multiplyRows(this.a, t, Int(1), n);
@@ -232,14 +232,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

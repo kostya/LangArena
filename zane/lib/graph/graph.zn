@@ -1,13 +1,13 @@
 package graph;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type State = #struct {
   vertices Int;
   jumps Int;
   jumpLength Int;
   // Vertex ids are at most `vertices`, so adjacency lists hold 32-bit ids.
-  adj List<List<I32>>;
+  adj List[List[I32]];
   rng Rng;
   result Int;
   mode Int;
@@ -17,7 +17,7 @@ State(cfg Config, name String) => init {
   vertices=cfg:integer(name, "vertices");
   jumps=cfg:integer(name, "jumps");
   jumpLength=cfg:integer(name, "jump_len");
-  adj=List(List<I32>);
+  adj=List(List[I32]);
   rng=Rng();
   result=Int(0);
   mode=Int(0);
@@ -33,19 +33,19 @@ Unit edge(this State, a Int, b Int) mut {
 
 Unit prepare(this State) mut {
   vertices Int=this.vertices;
-  i Int=Int(1);
-  i!to(vertices) {
+  loop(vertices) {
+    (i);
     this.adj!push(List(I32));
   }
-  j Int=Int(2);
-  j!to(vertices) {
+  loop(Int(2), vertices) {
+    (j);
     this!edge(j, j-1);
   }
-  v Int=Int(1);
-  v!to(vertices) {
+  loop(vertices) {
+    (v);
     count Int=this.rng!next(this.jumps);
-    k Int=Int(1);
-    k!to(count) {
+    loop(count) {
+      (k);
       offset Int=this.rng!next(this.jumpLength)-this.jumpLength/2;
       u Int=v+offset;
       if(u>=1 and u<=vertices and u~=v) {
@@ -72,13 +72,13 @@ Int bfs(this State) {
   if(this.vertices==1) {
     return Int(0);
   }
-  visited List<Bool> = filled(this.vertices, Bool(false));
-  queue List<Visit> = List(Visit);
+  visited List[Bool] = filled(this.vertices, Bool(false));
+  queue List[Visit] = List(Visit);
   queue!push(Visit(Int(1), Int(0)));
   visited[Int(1)]=Bool(true);
   read Int=Int(1);
-  iteration Int=Int(1);
-  iteration!to(this.vertices) {
+  loop(this.vertices) {
+    (iteration);
     if(read>queue:size()) {
       return ~Int(1);
     }
@@ -86,8 +86,8 @@ Int bfs(this State) {
     read=read+1;
     vertex Int=Int(visit.vertex);
     distance Int=Int(visit.distance)+1;
-    j Int=Int(1);
-    j!to(this.adj[vertex]:size()) {
+    loop(this.adj[vertex]:size()) {
+      (j);
       neighbor Int=Int(this.adj[vertex][j]);
       if(neighbor==this.vertices) {
         return distance;
@@ -104,8 +104,8 @@ Int bfs(this State) {
 // The graph's edges, each counted at each end it is listed from.
 Int edges(this State) {
   total Int=Int(0);
-  v Int=Int(1);
-  v!to(this.vertices) {
+  loop(this.vertices) {
+    (v);
     total=total+this.adj[v]:size();
   }
   return total;
@@ -119,12 +119,12 @@ Int dfs(this State) {
   if(this.vertices==1) {
     return Int(0);
   }
-  visited List<Bool> = filled(this.vertices, Bool(false));
-  stack List<Visit> = List(Visit);
+  visited List[Bool] = filled(this.vertices, Bool(false));
+  stack List[Visit] = List(Visit);
   stack!push(Visit(Int(1), Int(0)));
   best Int=Int(2147483647);
-  iteration Int=Int(1);
-  iteration!to(this:edges()+2) {
+  loop(this:edges()+2) {
+    (iteration);
     if(stack:size()==0) {
       if(best==2147483647) {
         return ~Int(1);
@@ -136,8 +136,8 @@ Int dfs(this State) {
     distance Int=Int(visit.distance);
     if(~visited[vertex] and distance<best) {
       visited[vertex]=Bool(true);
-      j Int=Int(1);
-      j!to(this.adj[vertex]:size()) {
+      loop(this.adj[vertex]:size()) {
+        (j);
         neighbor Int=Int(this.adj[vertex][j]);
         target Bool=if(neighbor==this.vertices) {
           best=min(best, distance+1);
@@ -157,14 +157,14 @@ Int dfs(this State) {
 // a vertex is pushed only when its score falls, and its scores are path
 // lengths below `vertices`, so each is pushed fewer than `vertices` times.
 Int astar(this State) {
-  score List<I32> = filled(this.vertices, I32(2147483647));
-  best List<I32> = filled(this.vertices, I32(2147483647));
+  score List[I32] = filled(this.vertices, I32(2147483647));
+  best List[I32] = filled(this.vertices, I32(2147483647));
   score[Int(1)]=I32(0);
   best[Int(1)]=I32.wrap(this.vertices-1);
   open Heap=Heap();
   open!push(Int(1), this.vertices-1);
-  iteration Int=Int(1);
-  iteration!to(this.vertices*this.vertices+1) {
+  loop(this.vertices*this.vertices+1) {
+    (iteration);
     if(open.heapSize==0) {
       return ~Int(1);
     }
@@ -173,8 +173,8 @@ Int astar(this State) {
     if(current==this.vertices) {
       return Int(score[current]);
     }
-    j Int=Int(1);
-    j!to(this.adj[current]:size()) {
+    loop(this.adj[current]:size()) {
+      (j);
       neighbor Int=Int(this.adj[current][j]);
       tentative Int=Int(score[current])+1;
       if(tentative<Int(score[neighbor])) {
@@ -224,14 +224,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

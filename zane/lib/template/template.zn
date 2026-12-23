@@ -1,8 +1,8 @@
 package template;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
-import regex;
+import std.regex;
 String firstName(index Int) {
   if(index==0) {
     return String("John");
@@ -78,13 +78,13 @@ String city(index Int) {
 type State = #struct {
   count Int;
   source String;
-  bytes List<U8>;
-  rendered List<U8>;
-  keys List<U8>;
+  bytes List[U8];
+  rendered List[U8];
+  keys List[U8];
   variables BytesMap;
-  values List<U8>;
-  valueStarts List<Int>;
-  valueLengths List<Int>;
+  values List[U8];
+  valueStarts List[Int];
+  valueLengths List[Int];
   pattern regex$Regex;
   result Int;
   parse Bool;
@@ -106,9 +106,9 @@ State(cfg Config, name String) => init {
 }
 
 // The bytes of `text` appended to `out`.
-Unit appendText(this List<U8>, text String) mut {
-  i Int=Int(1);
-  i!to(text:byteCount()) {
+Unit appendText(this List[U8], text String) mut {
+  loop(text:byteCount()) {
+    (i);
     this!push(text:byteAt(i));
   }
   return Unit();
@@ -130,8 +130,8 @@ Unit prepare(this State) mut {
   out ^Buffer=buffer(Int(0), Int(0));
   out!append("<html><body><h1>{{TITLE}}</h1><p>Lorem {ipsum} dolor {sit} amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore {et} dolore magna aliqua. </p><table>");
   count Int=this.count;
-  i Int=Int(0);
-  i!to(count-1) {
+  loop(Int(0), count-1) {
+    (i);
     if(rem(i, Int(3))==0) {
       out!append("<!-- {comment} -->");
     }
@@ -150,7 +150,7 @@ Unit prepare(this State) mut {
 // The value of the key that is the bytes from `start` to `end` of the
 // text, spaces at either end left out, appended to `out`; nothing for an
 // unknown key.
-Unit substitute(this List<U8>, state State, start Int, end Int) mut {
+Unit substitute(this List[U8], state State, start Int, end Int) mut {
   first Int=firstNonSpace(state.bytes, start, end);
   last Int=lastNonSpace(state.bytes, first, end);
   index Int=state.variables:findIn(state.keys, state.bytes, first, last-first+1);
@@ -162,9 +162,9 @@ Unit substitute(this List<U8>, state State, start Int, end Int) mut {
 
 // As Goose's trim: the first position from `start` to `end` that is not a
 // space, stopping there; past `end` if none.
-Int firstNonSpace(bytes List<U8>, start Int, end Int) {
-  i Int=start;
-  i!to(end) {
+Int firstNonSpace(bytes List[U8], start Int, end Int) {
+  loop(start, end) {
+    (i);
     if(Int(bytes[i])~=32) {
       return i;
     }
@@ -174,9 +174,9 @@ Int firstNonSpace(bytes List<U8>, start Int, end Int) {
 
 // The last position from `end` back to `first` that is not a space;
 // before `first` if none.
-Int lastNonSpace(bytes List<U8>, first Int, end Int) {
-  k Int=Int(0);
-  k!to(end-first) {
+Int lastNonSpace(bytes List[U8], first Int, end Int) {
+  loop(Int(0), end-first) {
+    (k);
     if(Int(bytes[end-k])~=32) {
       return end-k;
     }
@@ -185,9 +185,9 @@ Int lastNonSpace(bytes List<U8>, first Int, end Int) {
 }
 
 // The first position from `start` on where "}}" begins; 0 if none.
-Int close(bytes List<U8>, start Int) {
-  i Int=start;
-  i!to(bytes:size()-1) {
+Int close(bytes List[U8], start Int) {
+  loop(start, bytes:size()-1) {
+    (i);
     if(Int(bytes[i])==125 and Int(bytes[i+1])==125) {
       return i;
     }
@@ -197,9 +197,9 @@ Int close(bytes List<U8>, start Int) {
 
 // The first position from `start` on where "{{" begins; past the end if
 // none.
-Int open(bytes List<U8>, start Int) {
-  i Int=start;
-  i!to(bytes:size()-1) {
+Int open(bytes List[U8], start Int) {
+  loop(start, bytes:size()-1) {
+    (i);
     if(Int(bytes[i])==123 and Int(bytes[i+1])==123) {
       return i;
     }
@@ -208,11 +208,11 @@ Int open(bytes List<U8>, start Int) {
 }
 
 Unit renderParse(this State) mut {
-  out List<U8> = List(U8);
+  out List[U8] = List(U8);
   n Int=this.bytes:size();
   i Int=Int(1);
-  k Int=Int(1);
-  k!to(n) {
+  loop(n) {
+    (k);
     if(i<=n) {
       at Int=open(this.bytes, i);
       out!appendRange(this.bytes, i, min(at, n+1)-i);
@@ -235,11 +235,11 @@ Unit renderParse(this State) mut {
 }
 
 Unit renderRegex(this State) mut {
-  found List<regex$Match> = this.pattern:findAll(this.source);
-  out List<U8> = List(U8);
+  found List[regex$Match] = this.pattern:findAll(this.source);
+  out List[U8] = List(U8);
   position Int=Int(1);
-  i Int=Int(1);
-  i!to(found:size()) {
+  loop(found:size()) {
+    (i);
     start Int=found[i].start;
     end Int=found[i]:end();
     out!appendRange(this.bytes, position, start-position);
@@ -276,14 +276,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

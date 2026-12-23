@@ -1,6 +1,6 @@
 package calculator;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type Binary = struct {
   op Int;
@@ -21,9 +21,9 @@ type Name = struct {
   length Int;
 }
 
-Name(start Int, length Int) => init {
+Name(start Int, size Int) => init {
   start;
-  length;
+  length=size;
 }
 
 type Assignment = struct {
@@ -46,8 +46,8 @@ type Node = variant {
 type Parser = #struct {
   text String;
   position Int;
-  nodes List<Node>;
-  expressions List<Int>;
+  nodes List[Node];
+  expressions List[Int];
 }
 
 Parser(text String) => init {
@@ -73,8 +73,8 @@ Unit advance(this Parser) mut {
 
 Unit whitespace(this Parser) mut {
   bound Int=this.text:byteCount();
-  i Int=Int(1);
-  i!to(bound) {
+  loop(bound) {
+    (i);
     c Int=this:current();
     if(c~=32 and c~=9 and c~=10 and c~=13) {
       return Unit();
@@ -93,8 +93,8 @@ Int add(this Parser, node Node) mut {
 Int number(this Parser) mut {
   value Int=Int(0);
   bound Int=this.text:byteCount();
-  i Int=Int(1);
-  i!to(bound) {
+  loop(bound) {
+    (i);
     c Int=this:current();
     if(~digit(c)) {
       return this!add(Node.number(value));
@@ -107,8 +107,8 @@ Int number(this Parser) mut {
 
 Unit identifier(this Parser) mut {
   bound Int=this.text:byteCount();
-  i Int=Int(1);
-  i!to(bound) {
+  loop(bound) {
+    (i);
     c Int=this:current();
     if(~letter(c) and ~digit(c)) {
       return Unit();
@@ -158,8 +158,8 @@ Int factor(this Parser) mut {
 Int term(this Parser) mut {
   left Int=this!factor();
   bound Int=this.text:byteCount();
-  i Int=Int(1);
-  i!to(bound) {
+  loop(bound) {
+    (i);
     this!whitespace();
     op Int=this:current();
     if(op~=42 and op~=47 and op~=37) {
@@ -175,8 +175,8 @@ Int term(this Parser) mut {
 Int expression(this Parser) mut {
   left Int=this!term();
   bound Int=this.text:byteCount();
-  i Int=Int(1);
-  i!to(bound) {
+  loop(bound) {
+    (i);
     this!whitespace();
     op Int=this:current();
     if(op~=43 and op~=45) {
@@ -191,8 +191,8 @@ Int expression(this Parser) mut {
 
 Unit parseProgram(this Parser) mut {
   bound Int=this.text:byteCount();
-  i Int=Int(1);
-  i!to(bound) {
+  loop(bound) {
+    (i);
     this!whitespace();
     c Int=this:current();
     if(c==0) {
@@ -257,13 +257,13 @@ Int assignment(this Evaluator, parser Parser, node Assignment) mut {
 String program(this State) mut {
   out Buffer=buffer(Int(0), Int(0));
   out!append("v0 = 1\n");
-  j Int=Int(1);
-  j!to(Int(10)) {
+  loop(Int(10)) {
+    (j);
     out!append("v"+String(j)+" = v"+String(j-1)+" + "+String(j)+"\n");
   }
   n Int=this.operations;
-  i Int=Int(0);
-  i!to(n-1) {
+  loop(Int(0), n-1) {
+    (i);
     v Int=i+10;
     out!append("v"+String(v)+" = v"+String(v-1)+" + ");
     choice Int=this.rng!next(Int(10));
@@ -335,8 +335,8 @@ Unit step(this State, iteration Int) mut {
   mode Bool=if(interpret) {
     evaluator Evaluator=Evaluator(this.operations*2+128);
     value Int=Int(0);
-    i Int=Int(1);
-    i!to(this.ast.expressions:size()) {
+    loop(this.ast.expressions:size()) {
+      (i);
       value=evaluator!evaluate(this.ast, this.ast.expressions[i]);
     }
     this.result=u32(this.result+value);
@@ -369,14 +369,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

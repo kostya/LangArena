@@ -1,8 +1,11 @@
 package arena;
-import core$;
-import math$;
-type Host = #handle {
+import std.core$;
+import std.math$;
+// The program's reach to files, the clock, its output and its exit status,
+// which `main` receives as a parameter.
+type Host = #extern {
   cType = "arena_host";
+  global = "arena_system";
 }
 
 type Config = #handle {
@@ -67,8 +70,8 @@ Bool contains(text String, pattern String) => Bool(_ffiContains(text, pattern));
 Int length(text String) => Int(_ffiLength(text));
 @primitives$I64 _ffiByte(text @primitives$String, index @primitives$I64) foreign "arena_byte";
 Int byte(text String, index Int) => Int(_ffiByte(text, index));
-@primitives$String _ffiSlice(text @primitives$String, start @primitives$I64, length @primitives$I64) foreign "arena_slice";
-String slice(text String, start Int, length Int) => String(_ffiSlice(text, start, length));
+@primitives$String _ffiSlice(text @primitives$String, start @primitives$I64, size @primitives$I64) foreign "arena_slice";
+String slice(text String, start Int, size Int) => String(_ffiSlice(text, start, size));
 @primitives$String _ffiCharacter(value @primitives$I64) foreign "arena_character";
 String character(value Int) => String(_ffiCharacter(value));
 @primitives$String _ffiFixed(value @primitives$F64, digits @primitives$I64) foreign "arena_fixed";
@@ -109,13 +112,12 @@ Unit clear(this Buffer) mut {
 Int get(this Sorted, index Int) => Int(this:_ffiSortedGet(index));
 ^Config parse(text @primitives$String) foreign "arena_parse";
 ^Buffer buffer(n @primitives$I64, value @primitives$I64) foreign "arena_buffer_new";
-^Sorted standardSort(input @primitives$List<@primitives$I32>) foreign "arena_sort";
+^Sorted standardSort(input @primitives$List[@primitives$I32]) foreign "arena_sort";
 Int u32(value Int) => bitAnd(value, Int(4294967295));
-Int rem(value Int, divisor Int) => value-value/divisor*divisor;
 Int hash(text String) {
   value Int=Int(5381);
-  i Int=Int(1);
-  i!to(length(text)) {
+  loop(length(text)) {
+    (i);
     value=u32(value*33+byte(text, i));
   }
   return value;
@@ -156,22 +158,22 @@ Result(nanos Int, failed Int) => init {
 }
 
 // RECOMPILE_MARKER_0
-List<Int> filled(n Int, value Int) => List(n, value);
+List[Int] filled(n Int, value Int) => List(n, value);
 
-List<I32> filled(n Int, value I32) => List(n, value);
+List[I32] filled(n Int, value I32) => List(n, value);
 
-List<Float> filled(n Int, value Float) => List(n, value);
+List[Float] filled(n Int, value Float) => List(n, value);
 
-List<U8> filled(n Int, value U8) => List(n, value);
+List[U8] filled(n Int, value U8) => List(n, value);
 
-List<Bool> filled(n Int, value Bool) => List(n, value);
+List[Bool] filled(n Int, value Bool) => List(n, value);
 
 @primitives$I64 _stop(this Host,started @primitives$I64) mut foreign "arena_stop";
 Int stop(this Host,started Int) mut => Int(this!_stop(started));
 
 // Byte-oriented scans use a single handle instead of repeatedly converting
 // a value-type String into its primitive payload at each character.
-^Buffer bytes(text String) {
+^Buffer byteBuffer(text String) {
   out ^Buffer=buffer(Int(0), Int(0));
   out!append(text);
   return out;
@@ -183,8 +185,8 @@ Int byte(text Buffer, index Int) => text:get(index);
 String slice(text Buffer, start Int, size Int) => String(text:_bufferSlice(start, size));
 Int hash(text Buffer) {
   value Int=Int(5381);
-  i Int=Int(1);
-  i!to(text:size()) {
+  loop(text:size()) {
+    (i);
     value=u32(value*33+text:get(i));
   }
   return value;

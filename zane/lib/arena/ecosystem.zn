@@ -1,5 +1,5 @@
 package arena;
-import core$;
+import std.core$;
 @primitives$String _base64Encode(text @primitives$String) foreign "arena_base64_encode";
 @primitives$String _base64Decode(text @primitives$String) foreign "arena_base64_decode";
 String base64Encode(text String) => String(_base64Encode(text));
@@ -48,9 +48,9 @@ type Matches = #handle {
   free="arena_matches_free";
 }
 
-^Matches _matches(regex Regex, text @primitives$String) foreign "arena_regex_matches";
+^Matches _matches(pattern Regex, text @primitives$String) foreign "arena_regex_matches";
 @primitives$I64 _count(this Matches) foreign "arena_matches_count";
 @primitives$I64 _get(this Matches, index @primitives$I64, end @primitives$Bool) foreign "arena_matches_get";
-^Matches regexMatches(regex Regex, text String) => _matches(regex, text);
+^Matches regexMatches(pattern Regex, text String) => _matches(pattern, text);
 Int count(this Matches) => Int(this:_count());
 Int get(this Matches, index Int, end Bool) => Int(this:_get(index, end));

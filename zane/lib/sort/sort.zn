@@ -1,12 +1,12 @@
 package sort;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 // Values are drawn below 1,000,000, so every list holds 32-bit integers.
 type State = #struct {
-  data List<I32>;
-  work List<I32>;
-  temp List<I32>;
+  data List[I32];
+  work List[I32];
+  temp List[I32];
   rng Rng;
   result Int;
   mode Int;
@@ -22,8 +22,8 @@ State(cfg Config, name String) => init {
 }
 
 Unit prepare(this State) mut {
-  i Int=Int(1);
-  i!to(this.data:size()) {
+  loop(this.data:size()) {
+    (i);
     this.data[i]=I32.wrap(this.rng!next(Int(1000000)));
   }
   return Unit();
@@ -31,8 +31,8 @@ Unit prepare(this State) mut {
 
 Int scanUp(this State, start Int, pivot I32, high Int) {
   i Int=start;
-  k Int=Int(1);
-  k!to(high-start+1) {
+  loop(high-start+1) {
+    (k);
     if(this.work[i]>=pivot) {
       return i;
     }
@@ -43,8 +43,8 @@ Int scanUp(this State, start Int, pivot I32, high Int) {
 
 Int scanDown(this State, start Int, pivot I32, low Int) {
   i Int=start;
-  k Int=Int(1);
-  k!to(start-low+1) {
+  loop(start-low+1) {
+    (k);
     if(this.work[i]<=pivot) {
       return i;
     }
@@ -67,8 +67,8 @@ Partition partition(this State, low Int, high Int) mut {
   pivot I32=this.work[(low+high)/2];
   i Int=low;
   j Int=high;
-  k Int=Int(1);
-  k!to(high-low+1) {
+  loop(high-low+1) {
+    (k);
     if(i>j) {
       return Partition(i, j);
     }
@@ -102,8 +102,8 @@ Unit mergeHalves(this State, left Int, mid Int, right Int) mut {
   i Int=left;
   j Int=mid+1;
   k Int=left;
-  m Int=left;
-  m!to(right) {
+  loop(left, right) {
+    (m);
     if(i>mid) {
       return Unit();
     }
@@ -146,7 +146,7 @@ Unit step(this State, iteration Int) mut {
     index Int=this.rng!next(n)+1;
     this.result=u32(this.result+Int(this.data[index]));
     // As Goose's port: a copy of the data, sorted by the standard sort.
-    sorted List<I32> = this.data;
+    sorted List[I32] = this.data;
     sorted!sort();
     index=this.rng!next(n)+1;
     this.result=u32(this.result+Int(sorted[index]));
@@ -188,14 +188,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

@@ -1,6 +1,6 @@
 package binarytrees;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type Tree = #variant {
   leaf Int;
@@ -49,7 +49,7 @@ Node(item Int, left Int, right Int) => init {
 // One iteration's nodes, made and dropped by the iteration, as C makes and
 // frees its arena in each run.
 type Arena = #struct {
-  nodes List<Node>;
+  nodes List[Node];
 }
 
 Arena() => init {
@@ -122,14 +122,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

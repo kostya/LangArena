@@ -1,21 +1,21 @@
 package codec;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 String testData(n Int) {
   out Buffer=buffer(Int(0), Int(0));
   pattern String=String("ABRACADABRA");
-  i Int=Int(0);
-  i!to(n-1) {
+  loop(Int(0), n-1) {
+    (i);
     out!push(byte(pattern, rem(i, Int(11))+1));
   }
   return out:string();
 }
 
-List<Int> frequencies(data String) {
-  out List<Int> = filled(Int(256), Int(0));
-  i Int=Int(1);
-  i!to(data:byteCount()) {
+List[Int] byteCounts(data String) {
+  out List[Int] = filled(Int(256), Int(0));
+  loop(data:byteCount()) {
+    (i);
     index Int=Int(data:byteAt(i))+1;
     out[index]=out[index]+1;
   }
@@ -24,7 +24,7 @@ List<Int> frequencies(data String) {
 
 // As Goose's bit output stream: the bytes in a native list.
 type BitWriter = #struct {
-  data List<U8>;
+  data List[U8];
   pendingByte Int;
   bitPosition Int;
   written Int;
@@ -65,7 +65,7 @@ type BitReader = #struct {
 }
 
 BitReader(data String) => init {
-  data=bytes(data);
+  data=byteBuffer(data);
   position=Int(0);
 }
 

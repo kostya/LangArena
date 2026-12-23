@@ -1,12 +1,12 @@
 package cachesim;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 
 type Node = struct {key String;value String;previous Int;next Int;}
 Node(key String,value String,previous Int,next Int) => init{key;value;previous;next;}
 type State = #struct {
-  capacity Int; values Int; nodes List<Node>; lookup StringMap;
+  capacity Int; values Int; nodes List[Node]; lookup StringMap;
   head Int; tail Int; hits Int; misses Int; rng Rng;
 }
 State(cfg Config,name String) => init{
@@ -54,7 +54,7 @@ Unit access(this State,iteration Int) mut {
   return Unit();
 }
 Unit step(this State,iteration Int) mut {
-  i Int=Int(1);i!to(Int(1000)) {this!access(iteration);}return Unit();
+  loop(Int(1000)) {(i);this!access(iteration);}return Unit();
 }
 Int checksum(this State) => u32(((Int(5432)*32+this.hits)*32+this.misses)*32+this.nodes:size());
 Unit resetRandom(this State) mut {this.rng!reset();return Unit();}
@@ -67,14 +67,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

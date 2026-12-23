@@ -1,8 +1,9 @@
 # Zane
 
 All 50 LangArena workloads, ported from the Crystal reference. The manifest
-pins compiler **v0.40** and core **v0.15**, built from source (the `core`
-package, from [`zane-lang/std`](https://github.com/zane-lang/std)).
+pins compiler **v0.69** and
+[`std`](https://github.com/zane-lang/std) **v0.23**, built from source. The port
+imports three of `std`'s packages: `core`, `math` and `regex`.
 
 ## Run
 
@@ -12,7 +13,7 @@ package links, then:
 
 ```sh
 cd zane
-zane toolchain install v0.40
+zane toolchain install v0.69
 zane fetch
 ./test.sh                    # all test.js checksums
 ./run                     # full run.js workloads
@@ -45,12 +46,12 @@ runtime pool before measurement.
 
 ## C boundary and layouts
 
-C supplies APIs core does not have: JSON through yyjson,
-Base64 through aklomp/base64 (the library C links, with the codec it picks
-for the processor at run time), mutable byte storage, string byte access,
-decimal formatting, file input and timing. CSV::Parse reads its fields and Sort::Self sorts in Zane, with core's `parseFloat(start, count)` and `sort`; LogParser and Template::Regex match with core's `regex` package. The `arena` package still links PCRE2 (the system `libpcre2-8`, as C does); only `test/codecs` uses it.
-Foreign data handles own their allocations. Only the root's foreign `Host`
-capability reads files, observes clocks, prints, or exits; computation
+C supplies JSON through yyjson and Base64 through aklomp/base64, the libraries
+C's own entry links (`std` has a `json` and an `encoding` package too, which the
+port does not use). C also supplies mutable byte storage, string byte access,
+decimal formatting, file input and timing. CSV::Parse reads its fields and Sort::Self sorts in Zane, with core's `parseFloat(start, count)` and `sort`; LogParser and Template::Regex match with `std`'s `regex` package. The `arena` package still links PCRE2 (the system `libpcre2-8`, as C does); only `test/codecs` uses it.
+Foreign data handles own their allocations. `main` receives the foreign `Host`
+capability as a parameter, and only `Host` reads files, observes clocks, prints, or exits; computation
 bindings have no mutable global state.
 
 Graph connectivity, maze cells, and calculator AST links use indices into
@@ -77,7 +78,7 @@ TEST=1 ruby benchmarks.rb Zane
 PROD=1 ruby benchmarks.rb Zane
 ```
 
-The image pins CLI v0.18 with its SHA-256 and installs compiler v0.40.
+The image pins CLI v0.26 with its SHA-256 and installs compiler v0.69.
 The suite records both versions. Source-size measurements include bindings
 and exclude everything under `lib/arena/vendor`.
 

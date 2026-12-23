@@ -1,18 +1,18 @@
 package maze;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
-// A cell's kind is 0..4 and its neighbors are cell indices (at most w*h), so
+// A cell's tile is 0..4 and its neighbors are cell indices (at most w*h), so
 // both are stored at 32 bits. An interior cell has 4 neighbors, a border cell
 // none; they sit in the cell itself, as in C's neighbors[4].
 type Cell = struct {
-  kind I32;
+  tile I32;
   degree I32;
-  neighbors Array<I32, 4>;
+  neighbors Array[I32, 4];
 }
 
-Cell(kind I32) => init {
-  kind;
+Cell(tile I32) => init {
+  tile;
   degree=I32(0);
   neighbors=Array([I32(0), I32(0), I32(0), I32(0)]);
 }
@@ -20,10 +20,10 @@ Cell(kind I32) => init {
 type State = #struct {
   w Int;
   h Int;
-  cells List<Cell>;
+  cells List[Cell];
   rng Rng;
   result Int;
-  path List<I32>;
+  path List[I32];
   mode Int;
 }
 
@@ -39,14 +39,14 @@ State(cfg Config, name String) => init {
 
 Int start(this State) => this.w+2;
 Int finish(this State) => (this.h-1)*this.w-1;
-Bool walkable(kind I32) => kind==1 or kind==2 or kind==3;
+Bool walkable(tile I32) => tile==1 or tile==2 or tile==3;
 Int degree(this State, index Int) => Int(this.cells[index].degree);
 Int neighbor(this State, index Int, i Int) => Int(this.cells[index].neighbors[i]);
 Int adjacentOpen(this State, index Int) {
   count Int=Int(0);
-  i Int=Int(1);
-  i!to(this:degree(index)) {
-    if(walkable(this.cells[this:neighbor(index, i)].kind)) {
+  loop(this:degree(index)) {
+    (i);
+    if(walkable(this.cells[this:neighbor(index, i)].tile)) {
       count=count+1;
     }
   }
@@ -57,20 +57,20 @@ Int adjacentOpen(this State, index Int) {
 // then pushes at most its 4 neighbours, so the stack takes at most the
 // start and 4 entries per cell.
 Unit dig(this State, index Int) mut {
-  stack List<I32> = List(I32);
+  stack List[I32] = List(I32);
   stack!push(I32.wrap(index));
-  iteration Int=Int(1);
-  iteration!to(4*this.cells:size()+1) {
+  loop(4*this.cells:size()+1) {
+    (iteration);
     if(stack:size()==0) {
       return Unit();
     }
     current Int=Int(stack!remove(stack:size()));
     if(this:adjacentOpen(current)==1) {
-      this.cells[current].kind=I32(1);
-      i Int=Int(1);
-      i!to(Int(4)) {
+      this.cells[current].tile=I32(1);
+      loop(Int(4)) {
+        (i);
         neighbor Int=this:neighbor(current, i);
-        if(this.cells[neighbor].kind==0) {
+        if(this.cells[neighbor].tile==0) {
           stack!push(I32.wrap(neighbor));
         }
       }
@@ -80,14 +80,14 @@ Unit dig(this State, index Int) mut {
 }
 
 Unit ensureFinish(this State, index Int) mut {
-  this.cells[index].kind=I32(1);
+  this.cells[index].tile=I32(1);
   if(this:adjacentOpen(index)>1) {
     return Unit();
   }
-  i Int=Int(1);
-  i!to(Int(4)) {
+  loop(Int(4)) {
+    (i);
     neighbor Int=this:neighbor(index, i);
-    if(this.cells[neighbor].kind==0) {
+    if(this.cells[neighbor].tile==0) {
       this!ensureFinish(neighbor);
     }
   }
@@ -96,18 +96,18 @@ Unit ensureFinish(this State, index Int) mut {
 
 Unit generate(this State) mut {
   start Int=this:start();
-  finish Int=this:finish();
-  i Int=Int(1);
-  i!to(Int(4)) {
+  target Int=this:finish();
+  loop(Int(4)) {
+    (i);
     neighbor Int=this:neighbor(start, i);
-    if(this.cells[neighbor].kind==0) {
+    if(this.cells[neighbor].tile==0) {
       this!dig(neighbor);
     }
   }
-  j Int=Int(1);
-  j!to(Int(4)) {
-    neighbor Int=this:neighbor(finish, j);
-    if(this.cells[neighbor].kind==0) {
+  loop(Int(4)) {
+    (j);
+    neighbor Int=this:neighbor(target, j);
+    if(this.cells[neighbor].tile==0) {
       this!ensureFinish(neighbor);
     }
   }
@@ -115,16 +115,16 @@ Unit generate(this State) mut {
 }
 
 Unit prepare(this State) mut {
-  i Int=Int(1);
-  i!to(this.w*this.h) {
+  loop(this.w*this.h) {
+    (i);
     this.cells!push(Cell(I32(0)));
   }
-  this.cells[this:start()].kind=I32(2);
-  this.cells[this:finish()].kind=I32(3);
-  y Int=Int(0);
-  y!to(this.h-1) {
-    x Int=Int(0);
-    x!to(this.w-1) {
+  this.cells[this:start()].tile=I32(2);
+  this.cells[this:finish()].tile=I32(3);
+  loop(Int(0), this.h-1) {
+    (y);
+    loop(Int(0), this.w-1) {
+      (x);
       index Int=y*this.w+x+1;
       interior Bool=if(x>0 and y>0 and x<this.w-1 and y<this.h-1) {
         this.cells[index].degree=I32(4);
@@ -132,8 +132,8 @@ Unit prepare(this State) mut {
         this.cells[index].neighbors[Int(2)]=I32.wrap(index+this.w);
         this.cells[index].neighbors[Int(3)]=I32.wrap(index+1);
         this.cells[index].neighbors[Int(4)]=I32.wrap(index-1);
-        j Int=Int(1);
-        j!to(Int(4)) {
+        loop(Int(4)) {
+          (j);
           a Int=this.rng!next(Int(4))+1;
           b Int=this.rng!next(Int(4))+1;
           old I32=this.cells[index].neighbors[a];
@@ -142,7 +142,7 @@ Unit prepare(this State) mut {
         }
       }
       interior:else() {
-        this.cells[index].kind=I32(4);
+        this.cells[index].tile=I32(4);
       }
     }
   }
@@ -152,21 +152,21 @@ Unit prepare(this State) mut {
   return Unit();
 }
 
-List<I32> reversed(items List<I32>) {
-  out List<I32> = List(I32);
-  j Int=Int(1);
-  j!to(items:size()) {
+List[I32] reversed(items List[I32]) {
+  out List[I32] = List(I32);
+  loop(items:size()) {
+    (j);
     out!push(items[items:size()-j+1]);
   }
   return out;
 }
 
 // The path to `current` along `previous`, from the start, whose entry is 0.
-List<I32> reconstruct(previous List<I32>, current Int) {
-  reverse List<I32> = List(I32);
+List[I32] reconstruct(previous List[I32], current Int) {
+  reverse List[I32] = List(I32);
   at Int=current;
-  i Int=Int(1);
-  i!to(previous:size()) {
+  loop(previous:size()) {
+    (i);
     reverse!push(I32.wrap(at));
     at=Int(previous[at]);
     if(at==0) {
@@ -178,12 +178,12 @@ List<I32> reconstruct(previous List<I32>, current Int) {
 
 // The path to `target` through the BFS node `node`: each node's parent is
 // the node it was reached from, and the start's is 0.
-List<I32> trace(cells List<I32>, parents List<I32>, node Int, target Int) {
-  reverse List<I32> = List(I32);
+List[I32] trace(cells List[I32], parents List[I32], node Int, target Int) {
+  reverse List[I32] = List(I32);
   reverse!push(I32.wrap(target));
   at Int=node;
-  i Int=Int(1);
-  i!to(cells:size()) {
+  loop(cells:size()) {
+    (i);
     reverse!push(cells[at]);
     at=Int(parents[at]);
     if(at==0) {
@@ -193,35 +193,35 @@ List<I32> trace(cells List<I32>, parents List<I32>, node Int, target Int) {
   return reversed(reverse);
 }
 
-List<I32> bfs(this State) {
+List[I32] bfs(this State) {
   start Int=this:start();
   target Int=this:finish();
   if(start==target) {
-    path List<I32> = List(I32);
+    path List[I32] = List(I32);
     path!push(I32.wrap(start));
     return path;
   }
   n Int=this.cells:size();
-  visited List<Bool> = filled(n, Bool(false));
+  visited List[Bool] = filled(n, Bool(false));
   // The cells found so far in BFS order, each with the node it was found
   // from; reading them in order is the queue.
-  cells List<I32> = List(I32);
-  parents List<I32> = List(I32);
+  cells List[I32] = List(I32);
+  parents List[I32] = List(I32);
   cells!push(I32.wrap(start));
   parents!push(I32(0));
   visited[start]=Bool(true);
   read Int=Int(1);
-  iteration Int=Int(1);
-  iteration!to(n) {
+  loop(n) {
+    (iteration);
     if(read<=cells:size()) {
       current Int=Int(cells[read]);
-      j Int=Int(1);
-      j!to(this:degree(current)) {
+      loop(this:degree(current)) {
+        (j);
         at Int=this:neighbor(current, j);
         if(at==target) {
           return trace(cells, parents, read, at);
         }
-        if(walkable(this.cells[at].kind) and ~visited[at]) {
+        if(walkable(this.cells[at].tile) and ~visited[at]) {
           visited[at]=Bool(true);
           cells!push(I32.wrap(at));
           parents!push(I32.wrap(read));
@@ -237,19 +237,19 @@ Int heuristic(this State, index Int) => abs(rem(index-1, this.w)-(this.w-2))+abs
 // Stops when its heap is empty or it reaches the finish: a cell is pushed
 // only when its score falls, and its scores are path lengths below the
 // number of cells, so each is pushed fewer than that many times.
-List<I32> astar(this State) {
+List[I32] astar(this State) {
   n Int=this.cells:size();
-  previous List<I32> = filled(n, I32(0));
-  score List<I32> = filled(n, I32(2147483647));
-  best List<I32> = filled(n, I32(2147483647));
+  previous List[I32] = filled(n, I32(0));
+  score List[I32] = filled(n, I32(2147483647));
+  best List[I32] = filled(n, I32(2147483647));
   start Int=this:start();
   target Int=this:finish();
   score[start]=I32(0);
   best[start]=I32.wrap(this:heuristic(start));
   open Heap=Heap();
   open!push(start, Int(best[start]));
-  iteration Int=Int(1);
-  iteration!to(n*n+1) {
+  loop(n*n+1) {
+    (iteration);
     if(open.heapSize==0) {
       return List(I32);
     }
@@ -258,10 +258,10 @@ List<I32> astar(this State) {
     if(current==target) {
       return reconstruct(previous, current);
     }
-    j Int=Int(1);
-    j!to(this:degree(current)) {
+    loop(this:degree(current)) {
+      (j);
       neighbor Int=this:neighbor(current, j);
-      if(walkable(this.cells[neighbor].kind)) {
+      if(walkable(this.cells[neighbor].tile)) {
         tentative Int=Int(score[current])+1;
         if(tentative<Int(score[neighbor])) {
           previous[neighbor]=I32.wrap(current);
@@ -281,16 +281,16 @@ List<I32> astar(this State) {
 Unit step(this State, iteration Int) mut {
   mode Int=this.mode;
   generator Bool=if(mode==0) {
-    i Int=Int(1);
-    i!to(this.cells:size()) {
-      if(this.cells[i].kind==1) {
-        this.cells[i].kind=I32(0);
+    loop(this.cells:size()) {
+      (i);
+      if(this.cells[i].tile==1) {
+        this.cells[i].tile=I32(0);
       }
     }
-    this.cells[this:start()].kind=I32(2);
-    this.cells[this:finish()].kind=I32(3);
+    this.cells[this:start()].tile=I32(2);
+    this.cells[this:finish()].tile=I32(3);
     this!generate();
-    this.result=u32(this.result+Int(this.cells[this.h/2*this.w+this.w/2+1].kind));
+    this.result=u32(this.result+Int(this.cells[this.h/2*this.w+this.w/2+1].tile));
   }
   generator:else() {
     bfs Bool=if(mode==1) {
@@ -307,9 +307,9 @@ Unit step(this State, iteration Int) mut {
 Int checksum(this State) {
   if(this.mode==0) {
     fnv Int=Int(2166136261);
-    i Int=Int(1);
-    i!to(this.cells:size()) {
-      if(this.cells[i].kind==1) {
+    loop(this.cells:size()) {
+      (i);
+      if(this.cells[i].tile==1) {
         x Int=rem(i-1, this.w);
         y Int=(i-1)/this.w;
         fnv=u32(bitXor(fnv, x*y)*16777619);
@@ -341,14 +341,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

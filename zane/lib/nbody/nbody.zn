@@ -1,6 +1,6 @@
 package nbody;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type Body = struct {
   x Float;
@@ -23,7 +23,7 @@ Body(x Float, y Float, z Float, vx Float, vy Float, vz Float, mass Float) => ini
 }
 
 type System = #struct {
-  bodies List<Body>;
+  bodies List[Body];
 }
 
 System() => init {
@@ -44,8 +44,8 @@ Unit start(this System) mut {
   px Float = Float(0.0);
   py Float = Float(0.0);
   pz Float = Float(0.0);
-  i Int = Int(1);
-  i!to(this.bodies:size()) {
+  loop(this.bodies:size()) {
+    (i);
     px = px + this.bodies[i].vx * this.bodies[i].mass;
     py = py + this.bodies[i].vy * this.bodies[i].mass;
     pz = pz + this.bodies[i].vz * this.bodies[i].mass;
@@ -59,10 +59,10 @@ Unit start(this System) mut {
 /// Moves every body one step of `dt` days.
 Unit advance(this System, dt Float) mut {
   n Int = this.bodies:size();
-  i Int = Int(1);
-  i!to(n) {
-    j Int = i + 1;
-    j!to(n) {
+  loop(n) {
+    (i);
+    loop(i + 1, n) {
+      (j);
       dx Float = this.bodies[i].x - this.bodies[j].x;
       dy Float = this.bodies[i].y - this.bodies[j].y;
       dz Float = this.bodies[i].z - this.bodies[j].z;
@@ -89,12 +89,12 @@ Unit advance(this System, dt Float) mut {
 Float energy(this System) {
   e Float = Float(0.0);
   n Int = this.bodies:size();
-  i Int = Int(1);
-  i!to(n) {
+  loop(n) {
+    (i);
     b Body = this.bodies[i];
     e = e + Float(0.5) * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
-    j Int = i + 1;
-    j!to(n) {
+    loop(i + 1, n) {
+      (j);
       dx Float = b.x - this.bodies[j].x;
       dy Float = b.y - this.bodies[j].y;
       dz Float = b.z - this.bodies[j].z;
@@ -121,8 +121,8 @@ Unit prepare(this State) mut {
 }
 
 Unit step(this State, iteration Int) mut {
-  i Int=Int(1);
-  i!to(Int(1000)) {
+  loop(Int(1000)) {
+    (i);
     this.system!advance(Float(0.01));
   }
   return Unit();
@@ -141,14 +141,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

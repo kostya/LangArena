@@ -1,12 +1,12 @@
 package arena;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 // Open addressing over a power of two slots, a slot from the top bits of
 // a Fibonacci hash of the key, as StringMap's.
 type IntMap = struct {
-  keys List<Int>;
-  values List<Int>;
-  used List<Bool>;
+  keys List[Int];
+  values List[Int];
+  used List[Bool];
   entries Int;
   shift Int;
 }
@@ -22,8 +22,8 @@ IntMap(capacity Int) => init {
 Int slot(this IntMap, key Int) {
   capacity Int=this.keys:size();
   index Int=shiftRightLogical(key*(Int(0)-Int(7046029254386353131)), this.shift)+1;
-  probe Int=Int(1);
-  probe!to(capacity) {
+  loop(capacity) {
+    (probe);
     if(~this.used[index]) {
       return index;
     }
@@ -94,9 +94,9 @@ Int add(this IntMap, key Int, amount Int) mut {
 // index of its entry in keys/values. Empty slots hold no String, so a large
 // map costs one Int per slot to create, not one String allocation.
 type StringMap = struct {
-  slots List<Int>;
-  keys List<String>;
-  values List<Int>;
+  slots List[Int];
+  keys List[String];
+  values List[Int];
   entries Int;
   shift Int;
 }
@@ -104,8 +104,8 @@ type StringMap = struct {
 // The table has a power of two slots, at least capacity, so a slot comes
 // from the top bits of a Fibonacci hash and probing wraps without a divide.
 Int tableBits(capacity Int) {
-  bits Int=Int(1);
-  bits!to(Int(62)) {
+  loop(Int(62)) {
+    (bits);
     if(shiftLeft(Int(1), bits)>=capacity) {
       return bits;
     }
@@ -129,8 +129,8 @@ StringMap(capacity Int) => init {
 Int slot(this StringMap, key String) {
   capacity Int=this.slots:size();
   index Int=shiftRightLogical(key:hashBytes()*(Int(0)-Int(7046029254386353131)), this.shift)+1;
-  probe Int=Int(1);
-  probe!to(capacity) {
+  loop(capacity) {
+    (probe);
     entry Int=this.slots[index];
     if(entry==0) {
       return index;
@@ -209,10 +209,10 @@ Int add(this StringMap, key String, amount Int) mut {
 // there are, so no key is copied out. Every call names the same text.
 // Slots as StringMap's, the same djb2 hash over the key's bytes.
 type SliceMap = struct {
-  slots List<Int>;
-  starts List<Int>;
-  lengths List<Int>;
-  values List<Int>;
+  slots List[Int];
+  starts List[Int];
+  lengths List[Int];
+  values List[Int];
   entries Int;
   shift Int;
 }
@@ -228,16 +228,16 @@ SliceMap(capacity Int) => init {
 
 Int hash(text String, start Int, count Int) {
   value Int=Int(5381);
-  i Int=start;
-  i!to(start+count-1) {
+  loop(start, start+count-1) {
+    (i);
     value=u32(value*33+Int(text:byteAt(i)));
   }
   return value;
 }
 
 Bool same(text String, left Int, right Int, count Int) {
-  i Int=Int(0);
-  i!to(count-1) {
+  loop(Int(0), count-1) {
+    (i);
     if(text:byteAt(left+i)~=text:byteAt(right+i)) {
       return Bool(false);
     }
@@ -248,8 +248,8 @@ Bool same(text String, left Int, right Int, count Int) {
 Int slot(this SliceMap, text String, start Int, count Int) {
   capacity Int=this.slots:size();
   index Int=shiftRightLogical(hash(text, start, count)*(Int(0)-Int(7046029254386353131)), this.shift)+1;
-  probe Int=Int(1);
-  probe!to(capacity) {
+  loop(capacity) {
+    (probe);
     entry Int=this.slots[index];
     if(entry==0) {
       return index;
@@ -327,22 +327,22 @@ type ByteSlot = struct {
   value I32;
 }
 
-ByteSlot(start I32, length I32, value I32) => init {
+ByteSlot(start I32, size I32, value I32) => init {
   start;
-  length;
+  length=size;
   value;
 }
 
 type BytesMap = struct {
-  slots List<ByteSlot>;
+  slots List[ByteSlot];
   entries Int;
   shift Int;
 }
 
-List<ByteSlot> emptySlots(n Int) {
-  out List<ByteSlot> = List(ByteSlot);
-  i Int=Int(1);
-  i!to(n) {
+List[ByteSlot] emptySlots(n Int) {
+  out List[ByteSlot] = List(ByteSlot);
+  loop(n) {
+    (i);
     out!push(ByteSlot(I32(0), I32(0), I32(0)));
   }
   return out;
@@ -357,11 +357,11 @@ BytesMap(capacity Int) => init {
 // The slot that holds the key with the same bytes as `count` of `from`
 // from `start`, the keys being ranges of `bytes`, or the empty slot where
 // it belongs; 0 if the table is full. An empty slot's start is 0.
-Int slotIn(this BytesMap, bytes List<U8>, from List<U8>, start Int, count Int) {
+Int slotIn(this BytesMap, bytes List[U8], from List[U8], start Int, count Int) {
   capacity Int=this.slots:size();
   index Int=shiftRightLogical(from:hashRange(start, count)*(Int(0)-Int(7046029254386353131)), this.shift)+1;
-  probe Int=Int(1);
-  probe!to(capacity) {
+  loop(capacity) {
+    (probe);
     slot ByteSlot=this.slots[index];
     if(Int(slot.start)==0) {
       return index;
@@ -382,10 +382,10 @@ Int slotIn(this BytesMap, bytes List<U8>, from List<U8>, start Int, count Int) {
 }
 
 // The value at the range's slot, or -1 when the range is not a key.
-Int find(this BytesMap, bytes List<U8>, start Int, count Int) => this:findIn(bytes, bytes, start, count);
+Int find(this BytesMap, bytes List[U8], start Int, count Int) => this:findIn(bytes, bytes, start, count);
 
 // As find, for a range of another list.
-Int findIn(this BytesMap, bytes List<U8>, from List<U8>, start Int, count Int) {
+Int findIn(this BytesMap, bytes List[U8], from List[U8], start Int, count Int) {
   index Int=this:slotIn(bytes, from, start, count);
   if(index==0) {
     return Int(0)-Int(1);
@@ -399,12 +399,12 @@ Int findIn(this BytesMap, bytes List<U8>, from List<U8>, start Int, count Int) {
 
 // The table doubled, each entry placed again: as Goose's dictionary, a
 // table grows once it is two thirds full.
-Unit grow(this BytesMap, bytes List<U8>) mut {
-  old List<ByteSlot> = this.slots;
+Unit grow(this BytesMap, bytes List[U8]) mut {
+  old List[ByteSlot] = this.slots;
   this.slots=emptySlots(old:size()*2);
   this.shift=this.shift-1;
-  i Int=Int(1);
-  i!to(old:size()) {
+  loop(old:size()) {
+    (i);
     slot ByteSlot=old[i];
     if(Int(slot.start)~=0) {
       this.slots[this:slotIn(bytes, bytes, Int(slot.start), Int(slot.length))]=slot;
@@ -413,7 +413,7 @@ Unit grow(this BytesMap, bytes List<U8>) mut {
   return Unit();
 }
 
-Unit put(this BytesMap, bytes List<U8>, start Int, count Int, value Int) mut {
+Unit put(this BytesMap, bytes List[U8], start Int, count Int, value Int) mut {
   if((this.entries+1)*3>this.slots:size()*2) {
     this!grow(bytes);
   }

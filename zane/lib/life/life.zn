@@ -1,12 +1,12 @@
 package life;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 // As Goose's cell: inline, its eight neighbours named by 32-bit indices.
 type Cell = struct {
   alive Bool;
   next Bool;
-  neighbors Array<I32, 8>;
+  neighbors Array[I32, 8];
 }
 
 Cell() => init {
@@ -18,7 +18,7 @@ Cell() => init {
 type State = #struct {
   w Int;
   h Int;
-  cells List<Cell>;
+  cells List[Cell];
   rng Rng;
 }
 
@@ -30,20 +30,20 @@ State(cfg Config, name String) => init {
 }
 
 Unit prepare(this State) mut {
-  i Int=Int(1);
-  i!to(this.w*this.h) {
+  loop(this.w*this.h) {
+    (i);
     this.cells!push(Cell());
   }
-  y Int=Int(0);
-  y!to(this.h-1) {
-    x Int=Int(0);
-    x!to(this.w-1) {
+  loop(Int(0), this.h-1) {
+    (y);
+    loop(Int(0), this.w-1) {
+      (x);
       index Int=y*this.w+x+1;
       k Int=Int(0);
-      dy Int=~Int(1);
-      dy!to(Int(1)) {
-        dx Int=~Int(1);
-        dx!to(Int(1)) {
+      loop(~Int(1), Int(1)) {
+        (dy);
+        loop(~Int(1), Int(1)) {
+          (dx);
           if(dx~=0 or dy~=0) {
             ny Int=rem(y+dy+this.h, this.h);
             nx Int=rem(x+dx+this.w, this.w);
@@ -59,11 +59,11 @@ Unit prepare(this State) mut {
 }
 
 Unit step(this State, iteration Int) mut {
-  i Int=Int(1);
-  i!to(this.cells:size()) {
+  loop(this.cells:size()) {
+    (i);
     alive Int=Int(0);
-    j Int=Int(1);
-    j!to(Int(8)) {
+    loop(Int(8)) {
+      (j);
       if(this.cells[Int(this.cells[i].neighbors[j])].alive) {
         alive=alive+1;
       }
@@ -75,8 +75,8 @@ Unit step(this State, iteration Int) mut {
       this.cells[i].next=alive==3;
     }
   }
-  j Int=Int(1);
-  j!to(this.cells:size()) {
+  loop(this.cells:size()) {
+    (j);
     this.cells[j].alive=this.cells[j].next;
   }
   return Unit();
@@ -85,8 +85,8 @@ Unit step(this State, iteration Int) mut {
 Int checksum(this State) {
   fnv Int=Int(2166136261);
   count Int=Int(0);
-  i Int=Int(1);
-  i!to(this.cells:size()) {
+  loop(this.cells:size()) {
+    (i);
     value Int=Int(0);
     if(this.cells[i].alive) {
       value=Int(1);
@@ -109,14 +109,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

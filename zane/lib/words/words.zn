@@ -1,6 +1,6 @@
 package words;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type State = #struct {
   n Int;
@@ -20,11 +20,11 @@ State(cfg Config, name String) => init {
 
 Unit prepare(this State) mut {
   out ^Buffer=buffer(Int(0), Int(0));
-  i Int=Int(1);
-  i!to(this.n) {
+  loop(this.n) {
+    (i);
     n Int=this.rng!next(this.wordLength)+this.rng!next(Int(3))+3;
-    j Int=Int(1);
-    j!to(n) {
+    loop(n) {
+      (j);
       c Int=this.rng!next(Int(26))+97;
       out!push(c);
     }
@@ -42,8 +42,8 @@ Unit step(this State, iteration Int) mut {
   text String=this.text;
   n Int=text:byteCount();
   start Int=Int(1);
-  i Int=Int(1);
-  i!to(n) {
+  loop(n) {
+    (i);
     if(text:byteAt(i)==32) {
       frequencies!add(text, start, i-start, Int(1));
       start=i+1;
@@ -53,8 +53,8 @@ Unit step(this State, iteration Int) mut {
   // Keys are in insertion order, the order C's uthash iterates in.
   highest Int=Int(0);
   best Int=Int(0);
-  j Int=Int(1);
-  j!to(frequencies.entries) {
+  loop(frequencies.entries) {
+    (j);
     value Int=frequencies.values[j];
     if(value>highest) {
       highest=value;
@@ -82,14 +82,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);

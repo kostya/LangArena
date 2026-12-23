@@ -1,10 +1,10 @@
 package spectralnorm;
-import core$;
-import math$;
+import std.core$;
+import std.math$;
 import arena$;
 type State = #struct {
-  u List<Float>;
-  v List<Float>;
+  u List[Float];
+  v List[Float];
 }
 
 State(cfg Config, name String) => init {
@@ -21,13 +21,13 @@ Float element(i Int, j Int) {
   ij Float=Float(i+j);
   return Float(1.0)/(ij*(ij+Float(1.0))/Float(2.0)+Float(i)+Float(1.0));
 }
-List<Float> multiply(u List<Float>, transpose Bool) {
-  out List<Float> = List(Float);
-  i Int=Int(1);
-  i!to(u:size()) {
+List[Float] multiply(u List[Float], transpose Bool) {
+  out List[Float] = List(Float);
+  loop(u:size()) {
+    (i);
     sum Float=Float(0.0);
-    j Int=Int(1);
-    j!to(u:size()) {
+    loop(u:size()) {
+      (j);
       a Float=element(i-1, j-1);
       if(transpose) {
         a=element(j-1, i-1);
@@ -39,7 +39,7 @@ List<Float> multiply(u List<Float>, transpose Bool) {
   return out;
 }
 
-List<Float> ata(u List<Float>) => multiply(multiply(u, Bool(false)), Bool(true));
+List[Float] ata(u List[Float]) => multiply(multiply(u, Bool(false)), Bool(true));
 Unit step(this State, iteration Int) mut {
   this.v=ata(this.u);
   this.u=ata(this.v);
@@ -49,8 +49,8 @@ Unit step(this State, iteration Int) mut {
 Int checksum(this State) {
   vbv Float=Float(0.0);
   vv Float=Float(0.0);
-  i Int=Int(1);
-  i!to(this.u:size()) {
+  loop(this.u:size()) {
+    (i);
     vbv=vbv+this.u[i]*this.v[i];
     vv=vv+this.v[i]*this.v[i];
   }
@@ -69,14 +69,14 @@ Result execute(this Host, cfg Config, name String) mut {
   if(cfg:has(name, "warmup_iterations")) {
     warm=cfg:integer(name, "warmup_iterations");
   }
-  i Int=Int(0);
-  i!to(warm-1) {
+  loop(Int(0), warm-1) {
+    (i);
     state!step(i);
   }
   state!resetRandom();
   started Int=this!start(name);
-  j Int=Int(0);
-  j!to(iterations-1) {
+  loop(Int(0), iterations-1) {
+    (j);
     state!step(j);
   }
   elapsed Int=this!stop(started);
