@@ -1,0 +1,19 @@
+diff --git a/stdlib/base64.goose b/stdlib/base64.goose
+--- a/stdlib/base64.goose
++++ b/stdlib/base64.goose
+@@ -30,9 +30,8 @@
+ fn value(c: u8) -> u8 {
+-    var v = INVALID;
+-    if c - 'A' < 26 { v = c - 'A'; }
+-    if c - 'a' < 26 { v = c - 'a' + 26; }
+-    if c - '0' < 10 { v = c - '0' + 52; }
+-    if c == '+' { v = 62; }
+-    if c == '/' { v = 63; }
+-    return v;
++    if c >= 'A' && c <= 'Z' { return c - 'A'; }
++    if c >= 'a' && c <= 'z' { return c - 'a' + 26; }
++    if c >= '0' && c <= '9' { return c - '0' + 52; }
++    if c == '+' { return 62; }
++    if c == '/' { return 63; }
++    return INVALID;
+ }

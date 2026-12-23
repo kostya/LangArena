@@ -1,9 +1,13 @@
 FROM langarena:golang
 
 ARG version
+COPY goose/patches/goose-go-base64-value.patch /tmp/goose-go-base64-value.patch
 RUN git clone https://github.com/robtandy/goose.go.git \
 	&& cd goose.go \
 	&& git checkout $version \
+	&& git submodule update --init vendor/goose \
+	&& git apply --check --directory=vendor/goose /tmp/goose-go-base64-value.patch \
+	&& git apply --directory=vendor/goose /tmp/goose-go-base64-value.patch \
 	&& cmake -B build -DCMAKE_BUILD_TYPE=Release \
 	&& cmake --build build -j 6 \
 	&& ln -sf /opt/goose.go/build/goose /usr/local/bin/goose
