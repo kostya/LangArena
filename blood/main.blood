@@ -1,0 +1,133 @@
+namespace arena
+
+struct Tally { seconds: f64 = 0.0, ok: u64 = 0, fails: u64 = 0 }
+
+fn rounds(c: Config) -> (u64, u64) fails { MissingField } {
+    let iterations = c.int("iterations")?
+    (c.find_int("warmup_iterations") ?? std.num.max(iterations / 5, 1), iterations)
+}
+
+fn report(c: Config, started: u64, stopped: u64, actual: u32, mut tally: Tally) needs { std.sys.Stdio } fails { std.sys.IoError, MissingField } {
+    let expected = c.int("checksum")?.to_u32()
+    if actual == expected {
+        std.sys.Stdio.write_out("OK ")?
+        tally.ok += 1
+    } else {
+        std.sys.Stdio.write_out("ERR[actual=$actual, expected=$expected] ")?
+        tally.fails += 1
+    }
+    let seconds = (stopped - started).to_f64() / 1.0e9
+    std.sys.Stdio.write_out("in ${std.text.fmt_f64_fixed(seconds, 3)}s\n")?
+    tally.seconds += seconds
+}
+
+fn drive<B: Bench>(move b: B, move rng: Rng, c: Config, mut tally: Tally) needs { std.sys.Stdio } fails { std.sys.IoError, MissingField } {
+    let (warmups, iterations) = rounds(c)?
+    for i in 0..warmups { Bench.warm(mut b, mut rng, i) }
+    rng = Rng.new()
+    let started = std.perf.now_ns()
+    for i in 0..iterations { Bench.run(mut b, mut rng, i) }
+    let stopped = std.perf.now_ns()
+    report(c, started, stopped, Bench.result(mut b), mut tally)?
+}
+
+fn drive_matmul(move m: Matmul, c: Config, mut tally: Tally) needs { std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, MissingField } {
+    let (warmups, iterations) = rounds(c)?
+    for _ in 0..warmups { m.run() }
+    let started = std.perf.now_ns()
+    for _ in 0..iterations { m.run() }
+    let stopped = std.perf.now_ns()
+    report(c, started, stopped, m.total, mut tally)?
+}
+
+fn dispatch(name: str, c: Config, mut t: Tally) needs { std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, MissingField, regex.Refused } {
+    let rng = Rng.new()
+    match name {
+        "Matmul::Single" => { drive_matmul(Matmul.new(c, 1)?, c, mut t)? }
+        "Matmul::T4" => { drive_matmul(Matmul.new(c, 4)?, c, mut t)? }
+        "Matmul::T8" => { drive_matmul(Matmul.new(c, 8)?, c, mut t)? }
+        "Matmul::T16" => { drive_matmul(Matmul.new(c, 16)?, c, mut t)? }
+        "Etc::Sieve" => { let b = Sieve.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Binarytrees::Obj" => { let b = TreesObj.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Binarytrees::Arena" => { let b = TreesArena.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Brainfuck::Array" => { let b = BrainfuckArray.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Brainfuck::Recursion" => { let b = BrainfuckRecursion.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Base64::Encode" => { let b = Base64Encode.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Base64::Decode" => { let b = Base64Decode.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Json::Generate" => { let b = JsonGenerate.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Json::ParseDom" => { let b = JsonDom.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Json::ParseMapping" => { let b = JsonMapping.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "CSV::Parse" => { let b = CsvParse.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Sort::Quick" => { let b = Sorting.new(c, mut rng, .Quick)?; drive(move b, move rng, c, mut t)? }
+        "Sort::Merge" => { let b = Sorting.new(c, mut rng, .Merge)?; drive(move b, move rng, c, mut t)? }
+        "Sort::Self" => { let b = Sorting.new(c, mut rng, .Library)?; drive(move b, move rng, c, mut t)? }
+        "Hash::SHA256" => { let b = HashMix.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Hash::CRC32" => { let b = HashCrc.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Etc::TextRaytracer" => { let b = Raytracer.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Etc::NeuralNet" => { let b = NeuralNet.new(mut rng); drive(move b, move rng, c, mut t)? }
+        "Etc::CacheSimulation" => { let b = CacheSim.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Etc::GameOfLife" => { let b = Life.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Etc::Words" => { let b = Words.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Etc::LogParser" => { let b = LogParser.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Template::Regex" => { let b = TemplateRegex.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Template::Parse" => { let b = TemplateParse.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Graph::BFS" => { let b = GraphPath.new(c, mut rng, .Breadth)?; drive(move b, move rng, c, mut t)? }
+        "Graph::DFS" => { let b = GraphPath.new(c, mut rng, .Depth)?; drive(move b, move rng, c, mut t)? }
+        "Graph::AStar" => { let b = GraphPath.new(c, mut rng, .AStar)?; drive(move b, move rng, c, mut t)? }
+        "Maze::Generator" => { let b = MazeGenerator.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Maze::BFS" => { let b = MazePath.new(c, mut rng, .Breadth)?; drive(move b, move rng, c, mut t)? }
+        "Maze::AStar" => { let b = MazePath.new(c, mut rng, .AStar)?; drive(move b, move rng, c, mut t)? }
+        "Calculator::Ast" => { let b = CalculatorAst.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Calculator::Interpreter" => { let b = CalculatorInterpreter.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "CLBG::Fannkuchredux" => { let b = Fannkuch.new(c)?; drive(move b, move rng, c, mut t)? }
+        "CLBG::Mandelbrot" => { let b = Mandelbrot.new(c)?; drive(move b, move rng, c, mut t)? }
+        "CLBG::Nbody" => { let b = Nbody.new(); drive(move b, move rng, c, mut t)? }
+        "CLBG::Spectralnorm" => { let b = Spectral.new(c)?; drive(move b, move rng, c, mut t)? }
+        "Distance::Jaro" => { let b = Jaro.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Distance::NGram" => { let b = NGram.new(c, mut rng)?; drive(move b, move rng, c, mut t)? }
+        "Compress::BWTEncode" => { let b = Encode.new(c, .Bwt)?; drive(move b, move rng, c, mut t)? }
+        "Compress::BWTDecode" => { let b = Decode.new(c, .Bwt)?; drive(move b, move rng, c, mut t)? }
+        "Compress::HuffEncode" => { let b = Encode.new(c, .Huffman)?; drive(move b, move rng, c, mut t)? }
+        "Compress::HuffDecode" => { let b = Decode.new(c, .Huffman)?; drive(move b, move rng, c, mut t)? }
+        "Compress::ArithEncode" => { let b = Encode.new(c, .Arith)?; drive(move b, move rng, c, mut t)? }
+        "Compress::ArithDecode" => { let b = Decode.new(c, .Arith)?; drive(move b, move rng, c, mut t)? }
+        "Compress::LZWEncode" => { let b = Encode.new(c, .Lzw)?; drive(move b, move rng, c, mut t)? }
+        "Compress::LZWDecode" => { let b = Decode.new(c, .Lzw)?; drive(move b, move rng, c, mut t)? }
+        _ => { std.sys.Stdio.write_out("no implementation\n")?; t.fails += 1 }
+    }
+}
+
+fn suite(path: str, filter: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, std.json.Bad, MissingField, regex.Refused } {
+    let text = std.sys.Fs.read_text(path)?
+    let entries = std.json.decode<Vec<std.json.Value>>(text)?
+    std.sys.Stdio.write_out("start: ${std.time.wall_ns() / 1_000_000}\n")?
+    let tally = Tally {}
+    let wanted = std.text.ascii_lower_str(filter)
+    for entry in move entries {
+        let c = Config { fields: move entry }
+        let name = c.text("name")?
+        if !std.text.ascii_lower_str(name).contains(wanted) { continue }
+        std.sys.Stdio.write_out("$name: ")?
+        dispatch(name, c, mut tally)?
+    }
+    let total = tally.ok + tally.fails
+    std.sys.Stdio.write_out("Summary: ${std.text.fmt_f64_fixed(tally.seconds, 4)}s, $total, ${tally.ok}, ${tally.fails}\n")?
+    let marker: [u8] = "RECOMPILE_MARKER_0"
+    std.sys.Fs.write("/tmp/recompile_marker", marker.to_vec()) ?? ()
+    if tally.fails > 0 || total == 0 { 1 } else { 0 }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        let path = args.get_cloned(0) ?? "../run.js"
+        let filter = args.get_cloned(1) ?? ""
+        try { suite(path, filter)? } catch {
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("cannot read $path"); 2 }
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("malformed benchmark configuration $path"); 2 }
+            std.json.Bad { .. } => { std.sys.Stdio.eprintln("bad configuration $path"); 2 }
+            MissingField { .. } => { std.sys.Stdio.eprintln("benchmark configuration missing required field in $path"); 2 }
+            regex.Refused { .. } => { std.sys.Stdio.eprintln("regex operation refused while running $path"); 2 }
+        }
+    }
+}

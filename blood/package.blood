@@ -1,0 +1,9 @@
+Package {
+    name: "arena"
+    version: "0.1.0"
+    entry: "arena.main"
+    deps: [
+        Dep { name: "csv", source: .Blood, caps: [] }
+        Dep { name: "regex", source: .Blood, caps: [] }
+    ]
+}

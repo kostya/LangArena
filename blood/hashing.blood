@@ -1,0 +1,59 @@
+namespace arena
+
+fn random_bytes(c: Config, mut rng: Rng) -> Vec<u8> fails { MissingField } {
+    let bytes: Vec<u8> = []
+    for _ in 0..c.int("size")? { bytes.push(rng.int(256).to_u8()) }
+    bytes
+}
+
+fn stir(mut data: Vec<u8>, mut rng: Rng) {
+    let b = rng.int(256).to_u8()
+    data[rng.int(data.len())] = b
+}
+
+@overflow(wrap)
+fn mix(data: [u8]) -> u32 {
+    let hashes: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+    for i in 0..data.len() {
+        let hash = hashes[i % 8]
+        hash = (hash << 5) + hash + data[i].to_u32()
+        hashes[i % 8] = (hash + (hash << 10)) ^ (hash >> 6)
+    }
+    let digest = std.bytes.Bytes.with_capacity(32)
+    for h in hashes { digest.push_u32_be(h) }
+    let d = digest.view_of()
+    d[0].to_u32() | d[1].to_u32() << 8 | d[2].to_u32() << 16 | d[3].to_u32() << 24
+}
+
+fn crc32(data: [u8]) -> u32 {
+    let crc: u32 = 0xFFFFFFFF
+    for b in data {
+        crc ^= b.to_u32()
+        for _ in 0..8 { crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB88320 } else { crc >> 1 } }
+    }
+    crc ^ 0xFFFFFFFF
+}
+
+struct HashMix { data: Vec<u8>, total: u32 = 0 }
+
+fn HashMix.new(c: Config, mut rng: Rng) -> HashMix fails { MissingField } { HashMix { data: random_bytes(c, mut rng)? } }
+
+impl Bench for HashMix {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        stir(mut s.data, mut rng)
+        s.total = s.total.wrapping_add(mix(s.data))
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+struct HashCrc { data: Vec<u8>, total: u32 = 0 }
+
+fn HashCrc.new(c: Config, mut rng: Rng) -> HashCrc fails { MissingField } { HashCrc { data: random_bytes(c, mut rng)? } }
+
+impl Bench for HashCrc {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        stir(mut s.data, mut rng)
+        s.total = s.total.wrapping_add(crc32(s.data))
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}

@@ -1,0 +1,71 @@
+namespace arena
+
+struct TreeNode { item: i32, left: Option<Box<TreeNode>>, right: Option<Box<TreeNode>> }
+
+fn TreeNode.build(item: i32, depth: u64) -> TreeNode {
+    if depth == 0 { return TreeNode { item, left: .None, right: .None } }
+    let shift = 1i32 << (depth - 1).to_i32()
+    TreeNode {
+        item,
+        left: .Some(Box.new(TreeNode.build(item - shift, depth - 1))),
+        right: .Some(Box.new(TreeNode.build(item + shift, depth - 1))),
+    }
+}
+
+@overflow(wrap)
+fn TreeNode.sum(n: TreeNode) -> u32 {
+    let total = n.item.to_u32() + 1
+    if n.left is .Some(l) { total += l.view().sum() }
+    if n.right is .Some(r) { total += r.view().sum() }
+    total
+}
+
+struct TreesObj { depth: u64, total: u32 = 0 }
+
+fn TreesObj.new(c: Config) -> TreesObj fails { MissingField } { TreesObj { depth: c.int("depth")? } }
+
+impl Bench for TreesObj {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        let root = TreeNode.build(0, s.depth)
+        s.total = s.total.wrapping_add(root.sum())
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+@derive(Copy)
+struct ArenaNode { item: i32, left: i32 = -1, right: i32 = -1 }
+
+fn arena_build(mut nodes: Vec<ArenaNode>, item: i32, depth: u64) -> i32 {
+    let at = nodes.len()
+    nodes.push(ArenaNode { item })
+    if depth > 0 {
+        let shift = 1i32 << (depth - 1).to_i32()
+        let left = arena_build(mut nodes, item - shift, depth - 1)
+        let right = arena_build(mut nodes, item + shift, depth - 1)
+        nodes[at].left = left
+        nodes[at].right = right
+    }
+    at.to_i32()
+}
+
+@overflow(wrap)
+fn arena_sum(nodes: Vec<ArenaNode>, at: i32) -> u32 {
+    let n = nodes[at.to_u64()]
+    let total = n.item.to_u32() + 1
+    if n.left >= 0 { total += arena_sum(nodes, n.left) }
+    if n.right >= 0 { total += arena_sum(nodes, n.right) }
+    total
+}
+
+struct TreesArena { depth: u64, total: u32 = 0 }
+
+fn TreesArena.new(c: Config) -> TreesArena fails { MissingField } { TreesArena { depth: c.int("depth")? } }
+
+impl Bench for TreesArena {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        let nodes: Vec<ArenaNode> = []
+        let root = arena_build(mut nodes, 0, s.depth)
+        s.total = s.total.wrapping_add(arena_sum(nodes, root))
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}

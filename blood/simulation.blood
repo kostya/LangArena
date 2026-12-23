@@ -1,0 +1,301 @@
+namespace arena
+
+@derive(Copy)
+struct Vec3 { x: f64, y: f64, z: f64 }
+
+@inline
+fn Vec3.scale(v: Vec3, k: f64) -> Vec3 { Vec3 { x: v.x * k, y: v.y * k, z: v.z * k } }
+
+@inline
+fn Vec3.add(a: Vec3, b: Vec3) -> Vec3 { Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+
+@inline
+fn Vec3.sub(a: Vec3, b: Vec3) -> Vec3 { Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+
+@inline
+fn Vec3.dot(a: Vec3, b: Vec3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+@inline
+fn Vec3.normalize(v: Vec3) -> Vec3 {
+    let length = v.dot(v).sqrt()
+    if length == 0.0 { Vec3 { x: 0.0, y: 0.0, z: 0.0 } } else { v.scale(1.0 / length) }
+}
+
+@derive(Copy)
+struct Sphere { center: Vec3, radius: f64, color: Vec3 }
+
+const WHITE: Vec3 = Vec3 { x: 1.0, y: 1.0, z: 1.0 }
+const LIGHT: Vec3 = Vec3 { x: 0.7, y: -1.0, z: 1.7 }
+const SCENE: [Sphere; 3] = [
+    Sphere { center: Vec3 { x: -1.0, y: 0.0, z: 3.0 }, radius: 0.3, color: Vec3 { x: 1.0, y: 0.0, z: 0.0 } },
+    Sphere { center: Vec3 { x: 0.0, y: 0.0, z: 3.0 }, radius: 0.8, color: Vec3 { x: 0.0, y: 1.0, z: 0.0 } },
+    Sphere { center: Vec3 { x: 1.0, y: 0.0, z: 3.0 }, radius: 0.4, color: Vec3 { x: 0.0, y: 0.0, z: 1.0 } },
+]
+const SHADES: [u8; 6] = ['.', '-', '+', '*', 'X', 'M']
+
+@inline
+fn Sphere.intersect(s: Sphere, origin: Vec3, dir: Vec3) -> Option<f64> {
+    let l = s.center.sub(origin)
+    let tca = l.dot(dir)
+    if tca < 0.0 { return .None }
+    let d2 = l.dot(l) - tca * tca
+    let r2 = s.radius * s.radius
+    if d2 > r2 { return .None }
+    let t0 = tca - (r2 - d2).sqrt()
+    if t0 > 10000.0 { .None } else { .Some(t0) }
+}
+
+@inline
+fn Sphere.shade(s: Sphere, origin: Vec3, dir: Vec3, t: f64) -> u8 {
+    let hit = origin.add(dir.scale(t))
+    let normal = hit.sub(s.center).normalize()
+    let facing = LIGHT.sub(hit).normalize().dot(normal).clamp(0.0, 1.0)
+    let color = WHITE.scale(facing * 0.5).add(s.color.scale(0.3))
+    let level = ((color.x + color.y + color.z) / 3.0 * 6.0).to_i64()
+    SHADES[std.num.clamp(level, 0, 5).to_u64()]
+}
+
+struct Raytracer { w: u64, h: u64, total: u32 = 0 }
+
+fn Raytracer.new(c: Config) -> Raytracer fails { MissingField } { Raytracer { w: c.int("w")?, h: c.int("h")? } }
+
+fn trace_pixel(dir: Vec3) -> u8 {
+    let origin = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    for sphere in SCENE {
+        if sphere.intersect(origin, dir) is .Some(t) { return sphere.shade(origin, dir, t) }
+    }
+    ' '
+}
+
+impl Bench for Raytracer {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        let fw = s.w.to_f64()
+        let fh = s.h.to_f64()
+        for j in 0..s.h {
+            for i in 0..s.w {
+                let dir = Vec3 { x: (i.to_f64() - fw / 2.0) / fw, y: (j.to_f64() - fh / 2.0) / fh, z: 1.0 }.normalize()
+                s.total = s.total.wrapping_add(trace_pixel(dir).to_u32())
+            }
+        }
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+struct Synapse { weight: f64, previous: f64, source: u64, dest: u64 }
+
+struct Neuron { inputs: Vec<u64> = [], outputs: Vec<u64> = [], threshold: f64, previous: f64, error: f64 = 0.0, output: f64 = 0.0 }
+
+const INPUTS: u64 = 2
+const HIDDEN: u64 = 10
+const RATE: f64 = 0.3
+const MOMENTUM: f64 = 0.3
+
+struct Network { neurons: Vec<Neuron>, synapses: Vec<Synapse> }
+
+fn Network.new(mut rng: Rng) -> Network {
+    let net = Network { neurons: [], synapses: [] }
+    for _ in 0..INPUTS + HIDDEN + 1 {
+        let v = rng.float(1.0) * 2.0 - 1.0
+        net.neurons.push(Neuron { threshold: v, previous: v })
+    }
+    for source in 0..INPUTS { for dest in INPUTS..INPUTS + HIDDEN { net.connect(mut rng, source, dest) } }
+    for source in INPUTS..INPUTS + HIDDEN { net.connect(mut rng, source, INPUTS + HIDDEN) }
+    net
+}
+
+fn Network.connect(mut net: Network, mut rng: Rng, source: u64, dest: u64) {
+    let v = rng.float(1.0) * 2.0 - 1.0
+    let id = net.synapses.len()
+    net.synapses.push(Synapse { weight: v, previous: v, source, dest })
+    net.neurons[source].outputs.push(id)
+    net.neurons[dest].inputs.push(id)
+}
+
+fn Network.activate(mut net: Network, at: u64) {
+    let activation: f64 = 0.0
+    for id in net.neurons[at].inputs {
+        let synapse = net.synapses[id]
+        activation += synapse.weight * net.neurons[synapse.source].output
+    }
+    activation -= net.neurons[at].threshold
+    net.neurons[at].output = 1.0 / (1.0 + (-activation).exp())
+}
+
+fn Network.feed(mut net: Network, a: f64, b: f64) -> f64 {
+    net.neurons[0].output = a
+    net.neurons[1].output = b
+    for i in INPUTS..INPUTS + HIDDEN + 1 { net.activate(i) }
+    net.neurons[INPUTS + HIDDEN].output
+}
+
+fn Network.adjust(mut net: Network, at: u64, slope: f64) {
+    let output = net.neurons[at].output
+    let error = slope * (output * (1.0 - output))
+    net.neurons[at].error = error
+    for k in 0..net.neurons[at].inputs.len() {
+        let id = net.neurons[at].inputs[k]
+        let source = net.neurons[net.synapses[id].source].output
+        let weight = net.synapses[id].weight
+        net.synapses[id].weight = weight + (RATE * error * source + MOMENTUM * (weight - net.synapses[id].previous))
+        net.synapses[id].previous = weight
+    }
+    let threshold = net.neurons[at].threshold
+    net.neurons[at].threshold = threshold + (RATE * error * -1.0 + MOMENTUM * (threshold - net.neurons[at].previous))
+    net.neurons[at].previous = threshold
+}
+
+fn Network.train(mut net: Network, a: f64, b: f64, target: f64) {
+    let output = net.feed(a, b)
+    net.adjust(INPUTS + HIDDEN, target - output)
+    for i in INPUTS..INPUTS + HIDDEN {
+        let sum: f64 = 0.0
+        for id in net.neurons[i].outputs { sum += net.synapses[id].previous * net.neurons[net.synapses[id].dest].error }
+        net.adjust(i, sum)
+    }
+}
+
+struct NeuralNet { net: Network }
+
+fn NeuralNet.new(mut rng: Rng) -> NeuralNet { NeuralNet { net: Network.new(mut rng) } }
+
+impl Bench for NeuralNet {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        for _ in 0..1000 {
+            s.net.train(0.0, 0.0, 0.0)
+            s.net.train(1.0, 0.0, 1.0)
+            s.net.train(0.0, 1.0, 1.0)
+            s.net.train(1.0, 1.0, 0.0)
+        }
+    }
+    fn result(mut s: Self) -> u32 {
+        let sum = s.net.feed(0.0, 0.0)
+        sum += s.net.feed(0.0, 1.0)
+        sum += s.net.feed(1.0, 0.0)
+        sum += s.net.feed(1.0, 1.0)
+        checksum_f64(sum)
+    }
+}
+
+const NIL: u32 = 0xFFFFFFFF
+
+struct Entry { key: str, value: str, prev: u32 = NIL, next: u32 = NIL }
+
+struct Lru { capacity: u64, index: Map<str, u32>, entries: Vec<Entry>, head: u32 = NIL, tail: u32 = NIL }
+
+fn Lru.unlink(mut c: Lru, at: u32) {
+    let prev = c.entries[at.to_u64()].prev
+    let next = c.entries[at.to_u64()].next
+    if prev == NIL { c.head = next } else { c.entries[prev.to_u64()].next = next }
+    if next == NIL { c.tail = prev } else { c.entries[next.to_u64()].prev = prev }
+}
+
+fn Lru.link_front(mut c: Lru, at: u32) {
+    c.entries[at.to_u64()].prev = NIL
+    c.entries[at.to_u64()].next = c.head
+    if c.head == NIL { c.tail = at } else { c.entries[c.head.to_u64()].prev = at }
+    c.head = at
+}
+
+fn Lru.touch(mut c: Lru, at: u32) {
+    if at == c.head { return }
+    c.unlink(at)
+    c.link_front(at)
+}
+
+fn Lru.get(mut c: Lru, key: str) -> bool {
+    let .Some(at) = c.index.lookup_str(key) else { return false }
+    c.touch(at)
+    true
+}
+
+fn Lru.put(mut c: Lru, move key: str, move value: str) {
+    if c.index.lookup_str(key) is .Some(at) {
+        c.entries[at.to_u64()].value = move value
+        c.touch(at)
+        return
+    }
+    let at = c.entries.len().to_u32()
+    if c.entries.len() >= c.capacity {
+        at = c.tail
+        c.unlink(at)
+        let _ = c.index.remove(c.entries[at.to_u64()].key)
+        c.entries[at.to_u64()] = Entry { key: key.clone(), value: move value }
+    } else {
+        c.entries.push(Entry { key: key.clone(), value: move value })
+    }
+    c.index.insert(move key, at)
+    c.link_front(at)
+}
+
+struct CacheSim { cache: Lru, values: u64, hits: u32 = 0, misses: u32 = 0 }
+
+fn CacheSim.new(c: Config) -> CacheSim fails { MissingField } {
+    CacheSim { cache: Lru { capacity: c.int("size")?, index: Map.new(), entries: [] }, values: c.int("values")? }
+}
+
+impl Bench for CacheSim {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        for _ in 0..1000 {
+            let key = "item_${rng.int(s.values)}"
+            if s.cache.get(key) {
+                s.hits += 1
+                s.cache.put(move key, "updated_$iteration")
+            } else {
+                s.misses += 1
+                s.cache.put(move key, "new_$iteration")
+            }
+        }
+    }
+    @overflow(wrap)
+    fn result(mut s: Self) -> u32 {
+        let r: u32 = 5432
+        r = (r << 5) + s.hits
+        r = (r << 5) + s.misses
+        (r << 5) + s.cache.entries.len().to_u32()
+    }
+}
+
+struct Cell { alive: bool, next: bool = false, neighbors: Vec<u32> }
+
+struct Life { cells: Vec<Cell> }
+
+fn Life.new(c: Config, mut rng: Rng) -> Life fails { MissingField } {
+    let w = c.int("w")?
+    let h = c.int("h")?
+    let cells: Vec<Cell> = Vec.with_capacity(w * h)
+    for y in 0..h {
+        for x in 0..w {
+            let neighbors: Vec<u32> = Vec.with_capacity(8)
+            for dy in 0..3 {
+                for dx in 0..3 {
+                    if dx == 1 && dy == 1 { continue }
+                    neighbors.push(((y + dy + h - 1) % h * w + (x + dx + w - 1) % w).to_u32())
+                }
+            }
+            cells.push(Cell { alive: rng.float(1.0) < 0.1, neighbors })
+        }
+    }
+    Life { cells }
+}
+
+impl Bench for Life {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        for i in 0..s.cells.len() {
+            let alive: u32 = 0
+            for n in s.cells[i].neighbors { if s.cells[n.to_u64()].alive { alive += 1 } }
+            s.cells[i].next = alive == 3 || (alive == 2 && s.cells[i].alive)
+        }
+        for cell in mut s.cells { cell.alive = cell.next }
+    }
+    @overflow(wrap)
+    fn result(mut s: Self) -> u32 {
+        let hash: u32 = 2166136261
+        let count: u32 = 0
+        for cell in s.cells {
+            let bit: u32 = if cell.alive { 1 } else { 0 }
+            hash = (hash ^ bit) * 16777619
+            count += bit
+        }
+        hash + count
+    }
+}

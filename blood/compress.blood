@@ -1,0 +1,369 @@
+namespace arena
+
+fn sample_text(size: u64) -> Vec<u8> {
+    let pattern = b"ABRACADABRA"
+    Vec.from_fn(size) { i => pattern[i % 11] }
+}
+
+fn decoded_result(total: u32, decoded: [u8], source: [u8]) -> u32 { if decoded.eq(source) { total.wrapping_add(100000) } else { total } }
+
+fn histogram(data: [u8]) -> [u64; 256] {
+    let counts: [u64; 256] = [0; 256]
+    for b in data { counts[b.to_u64()] += 1 }
+    counts
+}
+
+fn starts(counts: [u64; 256]) -> [u64; 256] {
+    let out: [u64; 256] = [0; 256]
+    let total: u64 = 0
+    for i in 0..256 {
+        out[i] = total
+        total += counts[i]
+    }
+    out
+}
+
+struct Bwt { bytes: Vec<u8> = [], origin: u64 = 0 }
+
+fn bwt_forward(input: [u8]) -> Bwt {
+    let n = input.len()
+    if n == 0 { return Bwt {} }
+    let slots = starts(histogram(input))
+    let order: Vec<u64> = Vec.filled(n, 0)
+    for i in 0..n {
+        let b = input[i].to_u64()
+        order[slots[b]] = i
+        slots[b] += 1
+    }
+    let rank: Vec<u64> = Vec.filled(n, 0)
+    for i in 1..n {
+        let step: u64 = if input[order[i]] == input[order[i - 1]] { 0 } else { 1 }
+        rank[order[i]] = rank[order[i - 1]] + step
+    }
+    let k: u64 = 1
+    while k < n {
+        let pairs: Vec<(u64, u64)> = Vec.from_fn(n) { i => (rank[i], rank[(i + k) % n]) }
+        order.sort_by { a, b =>
+            let x = pairs[a]
+            let y = pairs[b]
+            if x.0 != y.0 { x.0.cmp(y.0) } else { x.1.cmp(y.1) }
+        }
+        let next: Vec<u64> = Vec.filled(n, 0)
+        for i in 1..n {
+            let x = pairs[order[i - 1]]
+            let y = pairs[order[i]]
+            let step: u64 = if x.0 == y.0 && x.1 == y.1 { 0 } else { 1 }
+            next[order[i]] = next[order[i - 1]] + step
+        }
+        rank = move next
+        k *= 2
+    }
+    let out = Bwt { bytes: Vec.with_capacity(n) }
+    for i in 0..n {
+        if order[i] == 0 { out.origin = i }
+        out.bytes.push(input[(order[i] + n - 1) % n])
+    }
+    out
+}
+
+fn bwt_inverse(b: Bwt) -> Vec<u8> {
+    let n = b.bytes.len()
+    let slots = starts(histogram(b.bytes))
+    let next: Vec<u64> = Vec.filled(n, 0)
+    for i in 0..n {
+        let c = b.bytes[i].to_u64()
+        next[slots[c]] = i
+        slots[c] += 1
+    }
+    let out: Vec<u8> = Vec.with_capacity(n)
+    let at = b.origin
+    for _ in 0..n {
+        at = next[at]
+        out.push(b.bytes[at])
+    }
+    out
+}
+
+enum Huffman {
+    Leaf { count: u64, symbol: u8 },
+    Branch { count: u64, left: Huffman, right: Huffman },
+}
+
+fn Huffman.count(h: Huffman) -> u64 { match h { .Leaf { count, .. } => count, .Branch { count, .. } => count } }
+
+fn huffman_tree(counts: [u64; 256]) -> Huffman {
+    let leaves: Vec<(u64, u8)> = []
+    for i in 0..256 { if counts[i] > 0 { leaves.push((counts[i], i.to_u8())) } }
+    leaves.sort_by { a, b => a.0.cmp(b.0) }
+    let waiting: Vec<Huffman> = []
+    for i in 0..leaves.len() {
+        let leaf = leaves[leaves.len() - 1 - i]
+        waiting.push(Huffman.Leaf { count: leaf.0, symbol: leaf.1 })
+    }
+    if waiting.len() == 1 { waiting.insert(0, Huffman.Leaf { count: 0, symbol: 0 }) ?? () }
+    while true {
+        let .Some(left) = waiting.try_pop() else { return Huffman.Leaf { count: 0, symbol: 0 } }
+        let .Some(right) = waiting.try_pop() else { return left }
+        let count = left.count() + right.count()
+        let low: u64 = 0
+        let high = waiting.len()
+        while low < high {
+            let mid = (low + high) / 2
+            if waiting[mid].count() > count { low = mid + 1 } else { high = mid }
+        }
+        waiting.insert(low, Huffman.Branch { count, left, right }) ?? ()
+    }
+    Huffman.Leaf { count: 0, symbol: 0 }
+}
+
+struct Codes { lengths: [u64; 256], codes: [u64; 256] }
+
+fn Huffman.assign(h: Huffman, code: u64, length: u64, mut out: Codes) {
+    match h {
+        .Leaf { symbol, .. } => {
+            out.lengths[symbol.to_u64()] = length
+            out.codes[symbol.to_u64()] = code
+        }
+        .Branch { left, right, .. } => {
+            left.assign(code << 1, length + 1, mut out)
+            right.assign(code << 1 | 1, length + 1, mut out)
+        }
+    }
+}
+
+struct Encoded { bytes: Vec<u8>, bits: u64, counts: [u64; 256] }
+
+fn huffman_encode(data: [u8]) -> Encoded {
+    let counts = histogram(data)
+    let table = Codes { lengths: [0; 256], codes: [0; 256] }
+    huffman_tree(counts).assign(0, 0, mut table)
+    let out = BitWriter { bytes: Vec.with_capacity(data.len()) }
+    for b in data {
+        let code = table.codes[b.to_u64()]
+        let i = table.lengths[b.to_u64()]
+        while i > 0 {
+            i -= 1
+            out.push(code >> i & 1)
+        }
+    }
+    out.finish(counts)
+}
+
+fn huffman_decode(e: Encoded) -> Vec<u8> {
+    let root = huffman_tree(e.counts)
+    let out: Vec<u8> = Vec.with_capacity(e.bits)
+    let node: view Huffman = root
+    for i in 0..e.bits {
+        let bit = e.bytes[i / 8] >> (7 - i % 8).to_u8() & 1
+        if node is .Branch { left, right, .. } { node = if bit == 1 { right } else { left } }
+        if node is .Leaf { symbol, .. } {
+            out.push(symbol)
+            node = root
+        }
+    }
+    out
+}
+
+struct BitWriter { bytes: Vec<u8>, buffer: u64 = 0, held: u64 = 0, bits: u64 = 0 }
+
+@inline
+fn BitWriter.push(mut w: BitWriter, bit: u64) {
+    w.buffer = w.buffer << 1 | bit
+    w.held += 1
+    w.bits += 1
+    if w.held == 8 {
+        w.bytes.push(w.buffer.to_u8())
+        w.buffer = 0
+        w.held = 0
+    }
+}
+
+@inline
+fn BitWriter.settle(mut w: BitWriter, bit: u64, mut pending: u64) {
+    w.push(bit)
+    for _ in 0..pending { w.push(1 - bit) }
+    pending = 0
+}
+
+fn BitWriter.finish(mut w: BitWriter, counts: [u64; 256]) -> Encoded {
+    if w.held > 0 { w.bytes.push((w.buffer << (8 - w.held)).to_u8()) }
+    Encoded { bytes: std.mem.take(mut w.bytes), bits: w.bits, counts }
+}
+
+const HALF: u64 = 0x80000000
+const QUARTER: u64 = 0x40000000
+
+fn arith_encode(data: [u8]) -> Encoded {
+    let counts = histogram(data)
+    let base = starts(counts)
+    let total = data.len()
+    let low: u64 = 0
+    let high: u64 = 0xFFFFFFFF
+    let pending: u64 = 0
+    let out = BitWriter { bytes: Vec.with_capacity(1024) }
+    for b in data {
+        let s = b.to_u64()
+        let range = high - low + 1
+        high = low + range * (base[s] + counts[s]) / total - 1
+        low = low + range * base[s] / total
+        while true {
+            if high < HALF {
+                out.settle(0, mut pending)
+            } else if low >= HALF {
+                out.settle(1, mut pending)
+                low -= HALF
+                high -= HALF
+            } else if low >= QUARTER && high < HALF + QUARTER {
+                pending += 1
+                low -= QUARTER
+                high -= QUARTER
+            } else {
+                break
+            }
+            low <<= 1
+            high = high << 1 | 1
+        }
+    }
+    pending += 1
+    out.settle(if low < QUARTER { 0 } else { 1 }, mut pending)
+    out.finish(counts)
+}
+
+struct BitReader { at: u64 = 0 }
+
+@inline
+fn BitReader.next(mut r: BitReader, bytes: [u8]) -> u64 {
+    let byte = r.at / 8
+    let bit: u64 = if byte < bytes.len() { (bytes[byte] >> (7 - r.at % 8).to_u8() & 1).to_u64() } else { 0 }
+    r.at += 1
+    bit
+}
+
+fn arith_decode(e: Encoded) -> Vec<u8> {
+    let base = starts(e.counts)
+    let total = base[255] + e.counts[255]
+    let out: Vec<u8> = Vec.with_capacity(total)
+    let input = BitReader {}
+    let value: u64 = 0
+    for _ in 0..32 { value = value << 1 | input.next(e.bytes) }
+    let low: u64 = 0
+    let high: u64 = 0xFFFFFFFF
+    for _ in 0..total {
+        let range = high - low + 1
+        let scaled = ((value - low + 1) * total - 1) / range
+        let s: u64 = 0
+        let top: u64 = 255
+        while s < top {
+            let mid = (s + top) / 2
+            if base[mid] + e.counts[mid] > scaled { top = mid } else { s = mid + 1 }
+        }
+        out.push(s.to_u8())
+        high = low + range * (base[s] + e.counts[s]) / total - 1
+        low = low + range * base[s] / total
+        while true {
+            if high >= HALF {
+                let shift = if low >= HALF { HALF } else if low >= QUARTER && high < HALF + QUARTER { QUARTER } else { break }
+                value -= shift
+                low -= shift
+                high -= shift
+            }
+            low <<= 1
+            high = high << 1 | 1
+            value = value << 1 | input.next(e.bytes)
+        }
+    }
+    out
+}
+
+fn lzw_encode(input: [u8]) -> Vec<u8> {
+    if input.len() == 0 { return [] }
+    let codes: Map<Vec<u8>, u64> = Map.with_capacity(4096)
+    for i in 0..256 { codes.insert([i.to_u8()], i) }
+    let out: Vec<u8> = Vec.with_capacity(input.len() * 2)
+    let start: u64 = 0
+    let code = input[0].to_u64()
+    for i in 1..input.len() {
+        let phrase = input[start..i + 1]
+        if codes.index_of_slice_opt(phrase) is .Some(at) {
+            code = codes.values_view()[at]
+        } else {
+            out.push((code >> 8 & 0xFF).to_u8())
+            out.push((code & 0xFF).to_u8())
+            let id = codes.len()
+            codes.insert(phrase.to_vec(), id)
+            start = i
+            code = input[i].to_u64()
+        }
+    }
+    out.push((code >> 8 & 0xFF).to_u8())
+    out.push((code & 0xFF).to_u8())
+    out
+}
+
+fn lzw_decode(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(data.len() * 2)
+    if data.len() == 0 { return out }
+    let words: Vec<Vec<u8>> = Vec.with_capacity(4096)
+    for i in 0..256 { words.push([i.to_u8()]) }
+    let previous = data[0].to_u64() << 8 | data[1].to_u64()
+    out.push_bytes(words[previous])
+    let at: u64 = 2
+    while at < data.len() {
+        let code = data[at].to_u64() << 8 | data[at + 1].to_u64()
+        at += 2
+        if code > words.len() { return [] }
+        let word = words[previous].clone()
+        word.push(if code < words.len() { words[code][0] } else { words[previous][0] })
+        words.push(move word)
+        out.push_bytes(words[code])
+        previous = code
+    }
+    out
+}
+
+@derive(Copy)
+enum Codec { Bwt, Huffman, Arith, Lzw }
+
+struct Packed { bwt: Bwt = Bwt {}, coded: Encoded = Encoded { bytes: [], bits: 0, counts: [0; 256] } }
+
+fn Codec.encode(codec: Codec, source: [u8]) -> Packed {
+    match codec {
+        .Bwt => Packed { bwt: bwt_forward(source) },
+        .Huffman => Packed { coded: huffman_encode(source) },
+        .Arith => Packed { coded: arith_encode(source) },
+        .Lzw => Packed { coded: Encoded { bytes: lzw_encode(source), bits: 0, counts: [0; 256] } },
+    }
+}
+
+struct Encode { codec: Codec, source: Vec<u8>, packed: Packed = Packed {}, total: u32 = 0 }
+
+fn Encode.new(c: Config, codec: Codec) -> Encode fails { MissingField } { Encode { codec, source: sample_text(c.int("size")?) } }
+
+impl Bench for Encode {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.packed = s.codec.encode(s.source)
+        s.total = s.total.wrapping_add((s.packed.bwt.bytes.len() + s.packed.coded.bytes.len()).to_u32())
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+struct Decode { codec: Codec, source: Vec<u8>, packed: Packed, decoded: Vec<u8> = [], total: u32 = 0 }
+
+fn Decode.new(c: Config, codec: Codec) -> Decode fails { MissingField } {
+    let source = sample_text(c.int("size")?)
+    let packed = codec.encode(source)
+    Decode { codec, source, packed }
+}
+
+impl Bench for Decode {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.decoded = match s.codec {
+            .Bwt => bwt_inverse(s.packed.bwt),
+            .Huffman => huffman_decode(s.packed.coded),
+            .Arith => arith_decode(s.packed.coded),
+            .Lzw => lzw_decode(s.packed.coded.bytes),
+        }
+        s.total = s.total.wrapping_add(s.decoded.len().to_u32())
+    }
+    fn result(mut s: Self) -> u32 { decoded_result(s.total, s.decoded, s.source) }
+}

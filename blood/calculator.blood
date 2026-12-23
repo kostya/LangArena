@@ -1,0 +1,182 @@
+namespace arena
+
+enum Ast {
+    Number { value: i64 },
+    Variable { name: str },
+    Binary { op: u8, left: Ast, right: Ast },
+    Assign { name: str, expr: Ast },
+}
+
+struct Parser { text: str, at: u64 = 0 }
+
+@inline
+fn Parser.peek(p: Parser) -> u8 {
+    let bytes: [u8] = p.text
+    if p.at < bytes.len() { bytes[p.at] } else { 0 }
+}
+
+@inline
+fn Parser.skip_space(mut p: Parser) { while p.peek() is ' ' | '\t' | '\n' | '\r' { p.at += 1 } }
+
+@inline
+fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+@inline
+fn is_letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+
+fn Parser.program(mut p: Parser) -> Vec<Ast> {
+    let nodes: Vec<Ast> = []
+    p.skip_space()
+    while p.peek() != 0 {
+        nodes.push(p.expression())
+        p.skip_space()
+    }
+    nodes
+}
+
+fn Parser.expression(mut p: Parser) -> Ast {
+    let node = p.term()
+    while true {
+        p.skip_space()
+        let op = p.peek()
+        if op != '+' && op != '-' { break }
+        p.at += 1
+        let right = p.term()
+        node = Ast.Binary { op, left: move node, right }
+    }
+    node
+}
+
+fn Parser.term(mut p: Parser) -> Ast {
+    let node = p.factor()
+    while true {
+        p.skip_space()
+        let op = p.peek()
+        if op != '*' && op != '/' && op != '%' { break }
+        p.at += 1
+        let right = p.factor()
+        node = Ast.Binary { op, left: move node, right }
+    }
+    node
+}
+
+fn Parser.factor(mut p: Parser) -> Ast {
+    p.skip_space()
+    let c = p.peek()
+    if is_digit(c) { return p.number() }
+    if is_letter(c) { return p.variable() }
+    p.at += 1
+    if c != '(' { return Ast.Number(0) }
+    let node = p.expression()
+    p.skip_space()
+    if p.peek() == ')' { p.at += 1 }
+    node
+}
+
+fn Parser.number(mut p: Parser) -> Ast {
+    let value: i64 = 0
+    while is_digit(p.peek()) {
+        value = value * 10 + (p.peek() - '0').to_i64()
+        p.at += 1
+    }
+    Ast.Number(value)
+}
+
+fn Parser.variable(mut p: Parser) -> Ast {
+    let start = p.at
+    while is_letter(p.peek()) || is_digit(p.peek()) { p.at += 1 }
+    let name = p.text[start..p.at].clone()
+    p.skip_space()
+    if p.peek() != '=' { return Ast.Variable(name) }
+    p.at += 1
+    let expr = p.expression()
+    Ast.Assign { name, expr }
+}
+
+fn random_program(n: u64, mut rng: Rng) -> str {
+    let out = "v0 = 1\n"
+    for i in 0..10 { out.push("v${i + 1} = v$i + ${i + 1}\n") }
+    for i in 0..n {
+        let v = i + 10
+        out.push("v$v = v${v - 1} + ")
+        match rng.int(10) {
+            0 => { out.push("(v${v - 1} / 3) * 4 - $i / (3 + (18 - v${v - 2})) % v${v - 3} + 2 * ((9 - v${v - 6}) * (v${v - 5} + 7))") }
+            1 => { out.push("v${v - 1} + (v${v - 2} + v${v - 3}) * v${v - 4} - (v${v - 5} / v${v - 6})") }
+            2 => { out.push("(3789 - (((v${v - 7})))) + 1") }
+            3 => { out.push("4/2 * (1-3) + v${v - 9}/v${v - 5}") }
+            4 => { out.push("1+2+3+4+5+6+v${v - 1}") }
+            5 => { out.push("(99999 / v${v - 3})") }
+            6 => { out.push("0 + 0 - v${v - 8}") }
+            7 => { out.push("((((((((((v${v - 6})))))))))) * 2") }
+            8 => { out.push("$i * (v${v - 1}%6)%7") }
+            _ => { out.push("(1)/(0-v${v - 5}) + (v${v - 7})") }
+        }
+        out.push("\n")
+    }
+    out
+}
+
+struct CalculatorAst { text: str, nodes: Vec<Ast> = [], total: u32 = 0 }
+
+fn CalculatorAst.new(c: Config, mut rng: Rng) -> CalculatorAst fails { MissingField } { CalculatorAst { text: random_program(c.int("operations")?, mut rng) } }
+
+fn CalculatorAst.parse(mut s: CalculatorAst) {
+    let p = Parser { text: s.text.clone() }
+    s.nodes = p.program()
+}
+
+impl Bench for CalculatorAst {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.parse()
+        s.total = s.total.wrapping_add(s.nodes.len().to_u32())
+        if s.nodes.len() > 0 {
+            if s.nodes[s.nodes.len() - 1] is .Assign { name, .. } { s.total = s.total.wrapping_add(checksum(name)) }
+        }
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+@inline
+fn divide(a: i64, b: i64) -> i64 { if b == 0 { 0 } else if b == -1 { 0i64.wrapping_sub(a) } else { a / b } }
+
+@overflow(wrap)
+fn evaluate(node: Ast, mut vars: Map<str, i64>) -> i64 {
+    match node {
+        .Number(value) => value,
+        .Variable(name) => vars.lookup_str(name) ?? 0,
+        .Binary { op, left, right } => {
+            let a = evaluate(left, mut vars)
+            let b = evaluate(right, mut vars)
+            match op {
+                '+' => a + b,
+                '-' => a - b,
+                '*' => a * b,
+                '/' => divide(a, b),
+                _ => if b == 0 { 0 } else { a - divide(a, b) * b },
+            }
+        }
+        .Assign { name, expr } => {
+            let value = evaluate(expr, mut vars)
+            vars.insert_str_view(name, value)
+            value
+        }
+    }
+}
+
+struct CalculatorInterpreter { nodes: Vec<Ast>, total: u32 = 0 }
+
+fn CalculatorInterpreter.new(c: Config, mut rng: Rng) -> CalculatorInterpreter fails { MissingField } {
+    let source = CalculatorAst.new(c, mut rng)?
+    source.parse()
+    CalculatorInterpreter { nodes: std.mem.take(mut source.nodes) }
+}
+
+impl Bench for CalculatorInterpreter {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        let vars: Map<str, i64> = Map.new()
+        let last: i64 = 0
+        for node in s.nodes { last = evaluate(node, mut vars) }
+        s.total = s.total.wrapping_add(last.to_u32())
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
