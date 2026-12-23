@@ -687,6 +687,23 @@ services:
     depends_on:
       - golang
 
+  blood:
+    <<: *shared
+    image: langarena:blood
+    working_dir: /src/blood
+    build:
+      dockerfile: docker/blood
+      args:
+        # https://github.com/anomalyco/blood/releases
+        version: "0.0.19"
+    volumes:
+      - .:/src
+      - ./cache/deps/blood/pkgs:/root/.cache/blood/pkgs
+      - ./cache/build/blood/target:/src/blood/target
+      - ./cache/build/blood/store:/src/blood/.blood
+    depends_on:
+      - base_clang
+
   julia:
     <<: *shared
     image: langarena:julia

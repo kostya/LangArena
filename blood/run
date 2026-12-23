@@ -1,0 +1,5 @@
+#!/bin/sh
+rm -f ./target/benchmark
+mkdir -p target
+blood build -o target/benchmark
+../xtime.rb ./target/benchmark ../run.js "$@"

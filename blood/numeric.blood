@@ -1,0 +1,228 @@
+namespace arena
+
+struct Fannkuch { n: u64, total: u32 = 0 }
+
+fn Fannkuch.new(c: Config) -> Fannkuch fails { MissingField } { Fannkuch { n: c.int("n")? } }
+
+fn fannkuch(n: u64) -> (i64, i64) {
+    let first: [u64; 32] = [0; 32]
+    for i in 0..n { first[i] = i }
+    let count: [u64; 32] = [0; 32]
+    let most: i64 = 0
+    let sum: i64 = 0
+    let permutation: u64 = 0
+    let r = n
+    while true {
+        while r > 1 {
+            count[r - 1] = r
+            r -= 1
+        }
+        let perm = first
+        let flips: i64 = 0
+        let k = perm[0]
+        while k != 0 {
+            let i: u64 = 0
+            let j = k
+            while i < j {
+                let held = perm[i]
+                perm[i] = perm[j]
+                perm[j] = held
+                i += 1
+                j -= 1
+            }
+            flips += 1
+            k = perm[0]
+        }
+        most = std.num.max(most, flips)
+        if permutation % 2 == 0 { sum += flips } else { sum -= flips }
+        while true {
+            if r == n { return (sum, most) }
+            let moved = first[0]
+            for i in 0..r { first[i] = first[i + 1] }
+            first[r] = moved
+            count[r] -= 1
+            if count[r] > 0 { break }
+            r += 1
+        }
+        permutation += 1
+    }
+    (sum, most)
+}
+
+impl Bench for Fannkuch {
+    @overflow(wrap)
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        let (sum, most) = fannkuch(s.n)
+        s.total += sum.to_u32() * 100 + most.to_u32()
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+struct Mandelbrot { w: u64, h: u64, image: std.bytes.Bytes }
+
+fn Mandelbrot.new(c: Config) -> Mandelbrot fails { MissingField } { Mandelbrot { w: c.int("w")?, h: c.int("h")?, image: std.bytes.Bytes.new() } }
+
+impl Bench for Mandelbrot {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        let w = s.w
+        let h = s.h
+        s.image.push_str("P4\n$w $h\n")
+        for y in 0..h {
+            let ci = 2.0 * y.to_f64() / h.to_f64() - 1.0
+            let bits: u64 = 0
+            let acc: u8 = 0
+            for x in 0..w {
+                let cr = 2.0 * x.to_f64() / w.to_f64() - 1.5
+                let zr: f64 = 0.0
+                let zi: f64 = 0.0
+                let tr: f64 = 0.0
+                let ti: f64 = 0.0
+                let i: u64 = 0
+                while i < 50 && tr + ti <= 4.0 {
+                    zi = 2.0 * zr * zi + ci
+                    zr = tr - ti + cr
+                    tr = zr * zr
+                    ti = zi * zi
+                    i += 1
+                }
+                acc <<= 1
+                if tr + ti <= 4.0 { acc |= 1 }
+                bits += 1
+                if bits == 8 || x == w - 1 {
+                    if bits < 8 { acc <<= (8 - bits).to_u8() }
+                    s.image.push_byte(acc)
+                    acc = 0
+                    bits = 0
+                }
+            }
+        }
+    }
+    fn result(mut s: Self) -> u32 { checksum(s.image) }
+}
+
+const PI: f64 = 3.141592653589793
+const SOLAR_MASS: f64 = 4.0 * PI * PI
+const YEAR: f64 = 365.24
+
+@derive(Copy)
+struct Planet { at: Vec3, speed: Vec3, mass: f64 }
+
+fn planet(at: Vec3, speed: Vec3, mass: f64) -> Planet { Planet { at, speed: speed.scale(YEAR), mass: mass * SOLAR_MASS } }
+
+fn planets() -> Vec<Planet> {
+    let zero = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    [
+        planet(zero, zero, 1.0),
+        planet(
+            Vec3 { x: 4.84143144246472090e+00, y: -1.16032004402742839e+00, z: -1.03622044471123109e-01 },
+            Vec3 { x: 1.66007664274403694e-03, y: 7.69901118419740425e-03, z: -6.90460016972063023e-05 },
+            9.54791938424326609e-04,
+        ),
+        planet(
+            Vec3 { x: 8.34336671824457987e+00, y: 4.12479856412430479e+00, z: -4.03523417114321381e-01 },
+            Vec3 { x: -2.76742510726862411e-03, y: 4.99852801234917238e-03, z: 2.30417297573763929e-05 },
+            2.85885980666130812e-04,
+        ),
+        planet(
+            Vec3 { x: 1.28943695621391310e+01, y: -1.51111514016986312e+01, z: -2.23307578892655734e-01 },
+            Vec3 { x: 2.96460137564761618e-03, y: 2.37847173959480950e-03, z: -2.96589568540237556e-05 },
+            4.36624404335156298e-05,
+        ),
+        planet(
+            Vec3 { x: 1.53796971148509165e+01, y: -2.59193146099879641e+01, z: 1.79258772950371181e-01 },
+            Vec3 { x: 2.68067772490389322e-03, y: 1.62824170038242295e-03, z: -9.51592254519715870e-05 },
+            5.15138902046611451e-05,
+        ),
+    ]
+}
+
+fn energy(bodies: [Planet]) -> f64 {
+    let e: f64 = 0.0
+    for i in 0..bodies.len() {
+        let b = bodies[i]
+        e += 0.5 * b.mass * b.speed.dot(b.speed)
+        for j in i + 1..bodies.len() {
+            let d = b.at.sub(bodies[j].at)
+            e -= b.mass * bodies[j].mass / d.dot(d).sqrt()
+        }
+    }
+    e
+}
+
+fn advance(mut bodies: [Planet], dt: f64) {
+    for i in 0..bodies.len() {
+        let b = bodies[i]
+        for j in i + 1..bodies.len() {
+            let d = b.at.sub(bodies[j].at)
+            let distance = d.dot(d).sqrt()
+            let mag = dt / (distance * distance * distance)
+            let pull = b.mass * mag
+            b.speed = b.speed.sub(d.scale(bodies[j].mass * mag))
+            bodies[j].speed = bodies[j].speed.add(d.scale(pull))
+        }
+        b.at = b.at.add(b.speed.scale(dt))
+        bodies[i] = b
+    }
+}
+
+struct Nbody { bodies: Vec<Planet>, initial: f64 }
+
+fn Nbody.new() -> Nbody {
+    let bodies = planets()
+    let momentum = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    for b in bodies { momentum = momentum.add(b.speed.scale(b.mass)) }
+    bodies[0].speed = Vec3 { x: -momentum.x / SOLAR_MASS, y: -momentum.y / SOLAR_MASS, z: -momentum.z / SOLAR_MASS }
+    let initial = energy(bodies)
+    Nbody { bodies, initial }
+}
+
+impl Bench for Nbody {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) { for _ in 0..1000 { advance(mut s.bodies, 0.01) } }
+    fn result(mut s: Self) -> u32 { (checksum_f64(s.initial) << 5) & checksum_f64(energy(s.bodies)) }
+}
+
+@inline
+fn matrix_a(i: u64, j: u64) -> f64 { 1.0 / (((i + j) * (i + j + 1)).to_f64() / 2.0 + i.to_f64() + 1.0) }
+
+fn times_a(u: [f64]) -> Vec<f64> {
+    let v: Vec<f64> = Vec.with_capacity(u.len())
+    for i in 0..u.len() {
+        let sum: f64 = 0.0
+        for j in 0..u.len() { sum += matrix_a(i, j) * u[j] }
+        v.push(sum)
+    }
+    v
+}
+
+fn times_a_transposed(u: [f64]) -> Vec<f64> {
+    let v: Vec<f64> = Vec.with_capacity(u.len())
+    for i in 0..u.len() {
+        let sum: f64 = 0.0
+        for j in 0..u.len() { sum += matrix_a(j, i) * u[j] }
+        v.push(sum)
+    }
+    v
+}
+
+struct Spectral { u: Vec<f64>, v: Vec<f64> }
+
+fn Spectral.new(c: Config) -> Spectral fails { MissingField } {
+    let n = c.int("size")?
+    Spectral { u: Vec.filled(n, 1.0), v: Vec.filled(n, 1.0) }
+}
+
+impl Bench for Spectral {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.v = times_a_transposed(times_a(s.u))
+        s.u = times_a_transposed(times_a(s.v))
+    }
+    fn result(mut s: Self) -> u32 {
+        let uv: f64 = 0.0
+        let vv: f64 = 0.0
+        for i in 0..s.u.len() {
+            uv += s.u[i] * s.v[i]
+            vv += s.v[i] * s.v[i]
+        }
+        checksum_f64((uv / vv).sqrt())
+    }
+}

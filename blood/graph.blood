@@ -1,0 +1,319 @@
+namespace arena
+
+@derive(Copy, Eq, Ord)
+struct Candidate { cost: i32, at: u32 }
+
+const UNREACHED: i32 = std.i32.MAX
+
+struct Graph { links: Vec<Vec<u32>> }
+
+fn Graph.connect(mut g: Graph, u: u64, v: u64) {
+    g.links[u].push(v.to_u32())
+    g.links[v].push(u.to_u32())
+}
+
+fn Graph.new(c: Config, mut rng: Rng) -> Graph fails { MissingField } {
+    let n = c.int("vertices")?
+    let jumps = c.int("jumps")?
+    let jump_len = c.int("jump_len")?
+    let g = Graph { links: Vec.from_fn(n) { _ => [] } }
+    for i in 1..n { g.connect(i, i - 1) }
+    for v in 0..n {
+        for _ in 0..rng.int(jumps) {
+            let u = v.to_i32() + rng.int(jump_len).to_i32() - (jump_len / 2).to_i32()
+            if u >= 0 && u < n.to_i32() && u != v.to_i32() { g.connect(v, u.to_u64()) }
+        }
+    }
+    g
+}
+
+fn Graph.bfs(g: Graph, start: u32, target: u32) -> i32 {
+    if start == target { return 0 }
+    let visited: Vec<u8> = Vec.filled(g.links.len(), 0)
+    let queue: std.VecDeque<(u32, i32)> = std.VecDeque.new()
+    visited[start.to_u64()] = 1
+    queue.push_back((start, 0))
+    while queue.pop_front() is .Some(item) {
+        for next in g.links[item.0.to_u64()] {
+            if next == target { return item.1 + 1 }
+            if visited[next.to_u64()] == 0 {
+                visited[next.to_u64()] = 1
+                queue.push_back((next, item.1 + 1))
+            }
+        }
+    }
+    -1
+}
+
+fn Graph.dfs(g: Graph, start: u32, target: u32) -> i32 {
+    if start == target { return 0 }
+    let visited: Vec<u8> = Vec.filled(g.links.len(), 0)
+    let stack: Vec<(u32, i32)> = [(start, 0)]
+    let best = UNREACHED
+    while stack.try_pop() is .Some(item) {
+        let at = item.0.to_u64()
+        if visited[at] == 1 || item.1 >= best { continue }
+        visited[at] = 1
+        for next in g.links[at] {
+            if next == target {
+                best = std.num.min(best, item.1 + 1)
+            } else if visited[next.to_u64()] == 0 {
+                stack.push((next, item.1 + 1))
+            }
+        }
+    }
+    if best == UNREACHED { -1 } else { best }
+}
+
+fn Graph.astar(g: Graph, start: u32, target: u32) -> i32 {
+    if start == target { return 0 }
+    let n = g.links.len()
+    let cost: Vec<i32> = Vec.filled(n, UNREACHED)
+    let best: Vec<i32> = Vec.filled(n, UNREACHED)
+    let open: std.BinaryHeap<std.Reverse<Candidate>> = std.BinaryHeap.new()
+    let first = target.to_i32() - start.to_i32()
+    cost[start.to_u64()] = 0
+    best[start.to_u64()] = first
+    open.push(std.Reverse.new(Candidate { cost: first, at: start }))
+    while open.pop() is .Some(top) {
+        let at = top.value.at
+        if at == target { return cost[at.to_u64()] }
+        let reached = cost[at.to_u64()] + 1
+        for next in g.links[at.to_u64()] {
+            let k = next.to_u64()
+            if reached >= cost[k] { continue }
+            cost[k] = reached
+            let estimate = reached + target.to_i32() - next.to_i32()
+            if estimate < best[k] {
+                best[k] = estimate
+                open.push(std.Reverse.new(Candidate { cost: estimate, at: next }))
+            }
+        }
+    }
+    -1
+}
+
+@derive(Copy)
+enum Search { Breadth, Depth, AStar }
+
+struct GraphPath { graph: Graph, search: Search, total: u32 = 0 }
+
+fn GraphPath.new(c: Config, mut rng: Rng, search: Search) -> GraphPath fails { MissingField } { GraphPath { graph: Graph.new(c, mut rng)?, search } }
+
+impl Bench for GraphPath {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        let target = s.graph.links.len().to_u32() - 1
+        let length = match s.search {
+            .Breadth => s.graph.bfs(0, target),
+            .Depth => s.graph.dfs(0, target),
+            .AStar => s.graph.astar(0, target),
+        }
+        s.total = s.total.wrapping_add(length.to_u32())
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+@derive(Copy, Eq)
+enum Kind { Wall, Space, Start, Finish, Border }
+
+@inline
+fn Kind.walkable(k: Kind) -> bool { k is .Space | .Start | .Finish }
+
+@derive(Copy)
+struct Room { kind: Kind, neighbors: [u32; 4] = [0, 0, 0, 0] }
+
+struct Maze { w: u64, h: u64, rooms: Vec<Room> }
+
+fn Maze.start(m: Maze) -> u64 { m.w + 1 }
+
+fn Maze.finish(m: Maze) -> u64 { (m.h - 2) * m.w + m.w - 2 }
+
+fn Maze.new(c: Config, mut rng: Rng) -> Maze fails { MissingField } {
+    let w = std.num.max(c.int("w")?, 5)
+    let h = std.num.max(c.int("h")?, 5)
+    let m = Maze { w, h, rooms: Vec.filled(w * h, Room { kind: .Wall }) }
+    for y in 0..h {
+        for x in 0..w {
+            let at = y * w + x
+            if x > 0 && y > 0 && x < w - 1 && y < h - 1 {
+                let near: [u32; 4] = [(at - w).to_u32(), (at + w).to_u32(), (at + 1).to_u32(), (at - 1).to_u32()]
+                for _ in 0..4 {
+                    let i = rng.int(4)
+                    let j = rng.int(4)
+                    let held = near[i]
+                    near[i] = near[j]
+                    near[j] = held
+                }
+                m.rooms[at].neighbors = near
+            } else {
+                m.rooms[at].kind = .Border
+            }
+        }
+    }
+    m.reset()
+    m
+}
+
+fn Maze.reset(mut m: Maze) {
+    for room in mut m.rooms { if room.kind == .Space { room.kind = .Wall } }
+    let start = m.start()
+    let finish = m.finish()
+    m.rooms[start].kind = .Start
+    m.rooms[finish].kind = .Finish
+}
+
+@inline
+fn Maze.open_around(m: Maze, at: u64) -> u64 {
+    let count: u64 = 0
+    for n in m.rooms[at].neighbors { if m.rooms[n.to_u64()].kind.walkable() { count += 1 } }
+    count
+}
+
+fn Maze.dig(mut m: Maze, from: u32) {
+    let stack: Vec<u32> = [from]
+    while stack.try_pop() is .Some(top) {
+        let at = top.to_u64()
+        if m.open_around(at) != 1 { continue }
+        m.rooms[at].kind = .Space
+        for n in m.rooms[at].neighbors { if m.rooms[n.to_u64()].kind == .Wall { stack.push(n) } }
+    }
+}
+
+fn Maze.open_finish(mut m: Maze, at: u64) {
+    m.rooms[at].kind = .Space
+    if m.open_around(at) > 1 { return }
+    let near = m.rooms[at].neighbors
+    for n in near { if m.rooms[n.to_u64()].kind == .Wall { m.open_finish(n.to_u64()) } }
+}
+
+fn Maze.generate(mut m: Maze) {
+    let near_start = m.rooms[m.start()].neighbors
+    for n in near_start { if m.rooms[n.to_u64()].kind == .Wall { m.dig(n) } }
+    let near_finish = m.rooms[m.finish()].neighbors
+    for n in near_finish { if m.rooms[n.to_u64()].kind == .Wall { m.open_finish(n.to_u64()) } }
+}
+
+struct MazeGenerator { maze: Maze, total: u32 = 0 }
+
+fn MazeGenerator.new(c: Config, mut rng: Rng) -> MazeGenerator fails { MissingField } { MazeGenerator { maze: Maze.new(c, mut rng)? } }
+
+impl Bench for MazeGenerator {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.maze.reset()
+        s.maze.generate()
+        let code: u32 = match s.maze.rooms[s.maze.h / 2 * s.maze.w + s.maze.w / 2].kind {
+            .Wall => 0,
+            .Space => 1,
+            .Start => 2,
+            .Finish => 3,
+            .Border => 4,
+        }
+        s.total = s.total.wrapping_add(code)
+    }
+    @overflow(wrap)
+    fn result(mut s: Self) -> u32 {
+        let hash: u32 = 2166136261
+        for at in 0..s.maze.rooms.len() {
+            if s.maze.rooms[at].kind == .Space { hash = (hash ^ (at % s.maze.w * (at / s.maze.w)).to_u32()) * 16777619 }
+        }
+        s.total + hash
+    }
+}
+
+struct Step { at: u32, parent: i32 }
+
+fn Maze.bfs(m: Maze) -> Vec<u32> {
+    let target = m.finish().to_u32()
+    let visited: Vec<bool> = Vec.filled(m.rooms.len(), false)
+    let steps: Vec<Step> = [Step { at: m.start().to_u32(), parent: -1 }]
+    let queue: std.VecDeque<u64> = std.VecDeque.new()
+    visited[m.start()] = true
+    queue.push_back(0)
+    while queue.pop_front() is .Some(id) {
+        for next in m.rooms[steps[id].at.to_u64()].neighbors {
+            if next == target {
+                let path: Vec<u32> = [target]
+                let cur = id.to_i32()
+                while cur >= 0 {
+                    path.push(steps[cur.to_u64()].at)
+                    cur = steps[cur.to_u64()].parent
+                }
+                path.reverse()
+                return path
+            }
+            let k = next.to_u64()
+            if m.rooms[k].kind.walkable() && !visited[k] {
+                visited[k] = true
+                queue.push_back(steps.len())
+                steps.push(Step { at: next, parent: id.to_i32() })
+            }
+        }
+    }
+    []
+}
+
+@inline
+fn Maze.distance(m: Maze, a: u64, b: u64) -> i32 {
+    let dx = (a % m.w).to_i32() - (b % m.w).to_i32()
+    let dy = (a / m.w).to_i32() - (b / m.w).to_i32()
+    dx.abs() + dy.abs()
+}
+
+fn Maze.astar(m: Maze) -> Vec<u32> {
+    let n = m.rooms.len()
+    let start = m.start()
+    let target = m.finish()
+    let came: Vec<i32> = Vec.filled(n, -1)
+    let cost: Vec<i32> = Vec.filled(n, UNREACHED)
+    let best: Vec<i32> = Vec.filled(n, UNREACHED)
+    let open: std.BinaryHeap<std.Reverse<Candidate>> = std.BinaryHeap.new()
+    cost[start] = 0
+    best[start] = m.distance(start, target)
+    open.push(std.Reverse.new(Candidate { cost: best[start], at: start.to_u32() }))
+    while open.pop() is .Some(top) {
+        let at = top.value.at.to_u64()
+        if at == target {
+            let path: Vec<u32> = []
+            let cur = at.to_i32()
+            while cur >= 0 {
+                path.push(cur.to_u32())
+                cur = came[cur.to_u64()]
+            }
+            path.reverse()
+            return path
+        }
+        let reached = cost[at] + 1
+        for next in m.rooms[at].neighbors {
+            let k = next.to_u64()
+            if !m.rooms[k].kind.walkable() || reached >= cost[k] { continue }
+            came[k] = at.to_i32()
+            cost[k] = reached
+            let estimate = reached + m.distance(k, target)
+            if estimate < best[k] {
+                best[k] = estimate
+                open.push(std.Reverse.new(Candidate { cost: estimate, at: next }))
+            }
+        }
+    }
+    []
+}
+
+struct MazePath { maze: Maze, search: Search, path: Vec<u32> = [], total: u32 = 0 }
+
+fn MazePath.new(c: Config, mut rng: Rng, search: Search) -> MazePath fails { MissingField } {
+    let maze = Maze.new(c, mut rng)?
+    maze.generate()
+    MazePath { maze, search }
+}
+
+impl Bench for MazePath {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.path = if s.search is .AStar { s.maze.astar() } else { s.maze.bfs() }
+        s.total = s.total.wrapping_add(s.path.len().to_u32())
+    }
+    fn result(mut s: Self) -> u32 {
+        if s.path.len() == 0 { return s.total }
+        let mid = s.path[s.path.len() / 2].to_u64()
+        s.total.wrapping_add((mid % s.maze.w * (mid / s.maze.w)).to_u32())
+    }
+}

@@ -76,6 +76,7 @@ LANG_MASKS = {
   'mojo' => ['./mojo', ['.mojo'], ['.pixi', 'target']],
   'gossamer' => ['./gossamer', ['.gos'], ['target', '.gos-cache']],
   'goose' => ['./goose', ['.goose'], ['target']],
+  'blood' => ['./blood', ['.blood'], ['target', '/.blood']],
   'javascript' => ['./javascript', ['.js'], []],
 }
 
@@ -721,6 +722,19 @@ RUNS = [
     container: "goose_go",
     group: :hack,
     deps_cmd: "mkdir -p target",
+  ),
+
+  # ======================================= Blood ======================================================
+  Run.new(
+    name: "Blood",
+    build_cmd: "blood build -o target/benchmark",
+    binary_name: "./target/benchmark",
+    run_cmd: "./target/benchmark",
+    version_cmd: "blood --version",
+    dir: "/src/blood",
+    container: "blood",
+    group: :prod,
+    deps_cmd: "mkdir -p target && blood pkg fetch",
   ),
 
   # ======================================= Rust ======================================================

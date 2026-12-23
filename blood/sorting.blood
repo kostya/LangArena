@@ -1,0 +1,83 @@
+namespace arena
+
+fn random_values(c: Config, mut rng: Rng) -> Vec<i32> fails { MissingField } {
+    let values: Vec<i32> = []
+    for _ in 0..c.int("size")? { values.push(rng.int(1_000_000).to_i32()) }
+    values
+}
+
+@inline
+fn pick(values: Vec<i32>, mut rng: Rng) -> u32 { values[rng.int(values.len())].to_u32() }
+
+fn quick_sort(mut xs: [i32], low: i64, high: i64) {
+    if low >= high { return }
+    let pivot = xs[((low + high) / 2).to_u64()]
+    let i = low
+    let j = high
+    while i <= j {
+        while xs[i.to_u64()] < pivot { i += 1 }
+        while xs[j.to_u64()] > pivot { j -= 1 }
+        if i <= j {
+            xs.swap(i.to_u64(), j.to_u64())
+            i += 1
+            j -= 1
+        }
+    }
+    quick_sort(mut xs, low, j)
+    quick_sort(mut xs, i, high)
+}
+
+fn merge_halves(mut xs: [i32], mut temp: [i32], left: u64, mid: u64, right: u64) {
+    for i in left..=right { temp[i] = xs[i] }
+    let i = left
+    let j = mid + 1
+    let k = left
+    while i <= mid && j <= right {
+        if temp[i] <= temp[j] {
+            xs[k] = temp[i]
+            i += 1
+        } else {
+            xs[k] = temp[j]
+            j += 1
+        }
+        k += 1
+    }
+    while i <= mid {
+        xs[k] = temp[i]
+        i += 1
+        k += 1
+    }
+}
+
+fn merge_sort(mut xs: [i32], mut temp: [i32], left: u64, right: u64) {
+    if left >= right { return }
+    let mid = (left + right) / 2
+    merge_sort(mut xs, mut temp, left, mid)
+    merge_sort(mut xs, mut temp, mid + 1, right)
+    merge_halves(mut xs, mut temp, left, mid, right)
+}
+
+@derive(Copy)
+enum SortKind { Quick, Merge, Library }
+
+struct Sorting { kind: SortKind, values: Vec<i32>, total: u32 = 0 }
+
+fn Sorting.new(c: Config, mut rng: Rng, kind: SortKind) -> Sorting fails { MissingField } { Sorting { kind, values: random_values(c, mut rng)? } }
+
+impl Bench for Sorting {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.total = s.total.wrapping_add(pick(s.values, mut rng))
+        let xs = s.values.clone()
+        let n = xs.len()
+        match s.kind {
+            .Quick => { quick_sort(mut xs, 0, n.to_i64() - 1) }
+            .Merge => {
+                let temp: Vec<i32> = Vec.filled(n, 0)
+                merge_sort(mut xs, mut temp, 0, n - 1)
+            }
+            .Library => { xs.sort() }
+        }
+        s.total = s.total.wrapping_add(pick(xs, mut rng))
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}

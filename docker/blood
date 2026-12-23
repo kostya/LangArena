@@ -1,0 +1,8 @@
+FROM langarena:base_clang
+
+ARG version
+RUN mkdir /opt/blood \
+    && wget --progress=dot:giga -O - \
+    https://github.com/anomalyco/blood/releases/download/v$version/blood-$version-linux-x86_64.tar.gz \
+    | tar -xz -C /opt/blood
+ENV PATH="/opt/blood:$PATH"

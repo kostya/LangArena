@@ -1,0 +1,146 @@
+namespace arena
+
+struct Tape { cells: Vec<u8>, at: u64 = 0 }
+
+fn Tape.new() -> Tape { Tape { cells: Vec.filled(30000, 0) } }
+
+@inline
+fn Tape.get(t: Tape) -> u8 { t.cells[t.at] }
+
+@inline @overflow(wrap)
+fn Tape.inc(mut t: Tape) { t.cells[t.at] += 1 }
+
+@inline @overflow(wrap)
+fn Tape.dec(mut t: Tape) { t.cells[t.at] -= 1 }
+
+@inline
+fn Tape.advance(mut t: Tape) {
+    t.at += 1
+    if t.at >= t.cells.len() { t.cells.push(0) }
+}
+
+@inline
+fn Tape.devance(mut t: Tape) { if t.at > 0 { t.at -= 1 } }
+
+@inline @overflow(wrap)
+fn emit(output: u32, cell: u8) -> u32 { (output << 2) + cell.to_u32() }
+
+struct Program { commands: Vec<u8>, jumps: Vec<u64> }
+
+fn Program.new(text: str) -> Program {
+    let commands: Vec<u8> = []
+    let source: [u8] = text
+    for c in source {
+        match c {
+            '[' | ']' | '<' | '>' | '+' | '-' | ',' | '.' => { commands.push(c) }
+            _ => {}
+        }
+    }
+    let jumps: Vec<u64> = Vec.filled(commands.len(), 0)
+    let stack: Vec<u64> = []
+    for i in 0..commands.len() {
+        if commands[i] == '[' {
+            stack.push(i)
+        } else if commands[i] == ']' {
+            if stack.try_pop() is .Some(start) {
+                jumps[start] = i
+                jumps[i] = start
+            }
+        }
+    }
+    Program { commands, jumps }
+}
+
+fn Program.run(p: Program) -> u32 {
+    let output: u32 = 0
+    let tape = Tape.new()
+    let pc: u64 = 0
+    while pc < p.commands.len() {
+        match p.commands[pc] {
+            '+' => { tape.inc() }
+            '-' => { tape.dec() }
+            '>' => { tape.advance() }
+            '<' => { tape.devance() }
+            '[' => { if tape.get() == 0 { pc = p.jumps[pc] } }
+            ']' => { if tape.get() != 0 { pc = p.jumps[pc] } }
+            '.' => { output = emit(output, tape.get()) }
+            _ => {}
+        }
+        pc += 1
+    }
+    output
+}
+
+struct BrainfuckArray { program: str, warmup: str, total: u32 = 0 }
+
+fn BrainfuckArray.new(c: Config) -> BrainfuckArray fails { MissingField } {
+    BrainfuckArray { program: c.text("program")?, warmup: c.text("warmup_program")? }
+}
+
+impl Bench for BrainfuckArray {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) { s.total = s.total.wrapping_add(Program.new(s.program).run()) }
+    fn warm(mut s: Self, mut rng: Rng, iteration: u64) { let _ = Program.new(s.warmup).run().black_box() }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+enum Op {
+    Inc,
+    Dec,
+    Next,
+    Prev,
+    Print,
+    Loop { body: Vec<Op> },
+}
+
+fn parse_ops(source: [u8], mut at: u64) -> Vec<Op> {
+    let ops: Vec<Op> = []
+    while at < source.len() {
+        let c = source[at]
+        at += 1
+        match c {
+            '+' => { ops.push(.Inc) }
+            '-' => { ops.push(.Dec) }
+            '>' => { ops.push(.Next) }
+            '<' => { ops.push(.Prev) }
+            '.' => { ops.push(.Print) }
+            '[' => { ops.push(.Loop(parse_ops(source, mut at))) }
+            ']' => { return ops }
+            _ => {}
+        }
+    }
+    ops
+}
+
+fn run_ops(ops: [Op], mut tape: Tape, mut output: u32) {
+    for op in ops {
+        match op {
+            .Inc => { tape.inc() }
+            .Dec => { tape.dec() }
+            .Next => { tape.advance() }
+            .Prev => { tape.devance() }
+            .Print => { output = emit(output, tape.get()) }
+            .Loop(body) => { while tape.get() != 0 { run_ops(body, mut tape, mut output) } }
+        }
+    }
+}
+
+fn interpret(text: str) -> u32 {
+    let at: u64 = 0
+    let ops = parse_ops(text, mut at)
+    let tape = Tape.new()
+    let output: u32 = 0
+    run_ops(ops, mut tape, mut output)
+    output
+}
+
+struct BrainfuckRecursion { program: str, warmup: str, total: u32 = 0 }
+
+fn BrainfuckRecursion.new(c: Config) -> BrainfuckRecursion fails { MissingField } {
+    BrainfuckRecursion { program: c.text("program")?, warmup: c.text("warmup_program")? }
+}
+
+impl Bench for BrainfuckRecursion {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) { s.total = s.total.wrapping_add(interpret(s.program)) }
+    fn warm(mut s: Self, mut rng: Rng, iteration: u64) { let _ = interpret(s.warmup).black_box() }
+    fn result(mut s: Self) -> u32 { s.total }
+}

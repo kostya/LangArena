@@ -1,0 +1,57 @@
+namespace arena
+
+const IM: u64 = 139968
+const IA: u64 = 3877
+const IC: u64 = 29573
+const SEED: u64 = 42
+
+pub struct Rng { last: u64 }
+
+pub fn Rng.new() -> Rng { Rng { last: SEED } }
+
+@inline
+pub fn Rng.step(mut r: Rng) -> f64 {
+    r.last = (r.last * IA + IC) % IM
+    r.last.to_f64()
+}
+
+@inline
+pub fn Rng.int(mut r: Rng, max: u64) -> u64 { (r.step() / IM.to_f64() * max.to_f64()).to_u64() }
+
+@inline
+pub fn Rng.float(mut r: Rng, max: f64) -> f64 { max * r.step() / IM.to_f64() }
+
+@overflow(wrap)
+pub fn checksum(bytes: [u8]) -> u32 {
+    let hash: u32 = 5381
+    for b in bytes { hash = (hash << 5) + hash + b.to_u32() }
+    hash
+}
+
+pub fn checksum_f64(x: f64) -> u32 { checksum(std.text.fmt_f64_fixed_ties_even(x, 7)) }
+
+pub struct MissingField { key: str }
+
+pub struct Config { fields: std.json.Value }
+
+pub fn Config.find_int(c: Config, key: str) -> Option<u64> {
+    let .Some(v) = c.fields.get_view(key) else { return .None }
+    v.as_u64()
+}
+
+pub fn Config.int(c: Config, key: str) -> u64 fails { MissingField } {
+    let .Some(n) = c.find_int(key) else { fail MissingField { key: key.clone() } }
+    n
+}
+
+pub fn Config.text(c: Config, key: str) -> str fails { MissingField } {
+    let .Some(v) = c.fields.get_view(key) else { fail MissingField { key: key.clone() } }
+    let .Some(s) = v.as_str() else { fail MissingField { key: key.clone() } }
+    s
+}
+
+pub trait Bench {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64);
+    fn warm(mut s: Self, mut rng: Rng, iteration: u64) { Bench.run(mut s, mut rng, iteration) }
+    fn result(mut s: Self) -> u32;
+}

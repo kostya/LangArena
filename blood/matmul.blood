@@ -1,0 +1,44 @@
+namespace arena
+
+fn matgen(n: u64) -> Vec<Vec<f64>> {
+    let scale = 1.0 / n.to_f64() / n.to_f64()
+    Vec.from_fn(n) { i => Vec.from_fn(n) { j => scale * (i.to_f64() - j.to_f64()) * (i + j).to_f64() } }
+}
+
+fn transpose(m: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
+    let n = m.len()
+    Vec.from_fn(n) { i => Vec.from_fn(n) { j => m[j][i] } }
+}
+
+@inline
+fn product_row(a: [f64], columns: [Vec<f64>], mut out: [f64]) {
+    for j in 0..out.len() {
+        let column: [f64] = columns[j]
+        let sum: f64 = 0.0
+        for k in 0..a.len() { sum += a[k] * column[k] }
+        out[j] = sum
+    }
+}
+
+struct Matmul { a: Vec<Vec<f64>>, b: Vec<Vec<f64>>, workers: u64, total: u32 = 0 }
+
+fn Matmul.new(c: Config, workers: u64) -> Matmul fails { MissingField } {
+    let n = c.int("n")?
+    Matmul { a: matgen(n), b: matgen(n), workers }
+}
+
+fn Matmul.run(mut m: Matmul) needs { std.tasks.Tasks } {
+    let n = m.a.len()
+    let columns = transpose(m.b)
+    let c: Vec<Vec<f64>> = Vec.from_fn(n) { _ => Vec.filled(n, 0.0) }
+    if m.workers == 1 {
+        for i in 0..n { product_row(m.a[i], columns, mut c[i]) }
+    } else {
+        let span = (n + m.workers - 1) / m.workers
+        let rows = c.slice_mut(0, n)
+        std.tasks.par_for_chunks_mut(mut rows, span) { chunk, mut part =>
+            for i in 0..part.len() { product_row(m.a[chunk * span + i], columns, mut part[i]) }
+        }
+    }
+    m.total = m.total.wrapping_add(checksum_f64(c[n / 2][n / 2]))
+}

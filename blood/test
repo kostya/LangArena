@@ -1,0 +1,3 @@
+#!/bin/sh
+mkdir -p target
+blood build --dev -o target/test && ./target/test ../test.js "$@"

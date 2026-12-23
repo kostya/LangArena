@@ -1,0 +1,171 @@
+namespace arena
+
+struct Base64Encode { source: Vec<u8>, encoded: str = "", total: u32 = 0 }
+
+fn Base64Encode.new(c: Config) -> Base64Encode fails { MissingField } { Base64Encode { source: Vec.filled(c.int("size")?, 'a') } }
+
+fn head(bytes: [u8]) -> str { std.text.from_utf8_lossy(bytes[0..std.num.min(bytes.len(), 4)]) }
+
+impl Bench for Base64Encode {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.encoded = std.enc.base64_str(s.source, .Standard)
+        s.total = s.total.wrapping_add(s.encoded.len().to_u32())
+    }
+    fn result(mut s: Self) -> u32 { checksum("encode ${head(s.source)}... to ${head(s.encoded)}...: ${s.total}") }
+}
+
+struct Base64Decode { encoded: str, decoded: Vec<u8> = [], total: u32 = 0 }
+
+fn Base64Decode.new(c: Config) -> Base64Decode fails { MissingField } {
+    let source: Vec<u8> = Vec.filled(c.int("size")?, 'a')
+    Base64Decode { encoded: std.enc.base64_str(source, .Standard) }
+}
+
+impl Bench for Base64Decode {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.decoded = std.enc.base64_decode_vec(s.encoded, .Standard) ?? []
+        s.total = s.total.wrapping_add(s.decoded.len().to_u32())
+    }
+    fn result(mut s: Self) -> u32 { checksum("decode ${head(s.encoded)}... to ${head(s.decoded)}...: ${s.total}") }
+}
+
+@derive(std.Json)
+struct Coordinate { x: f64, y: f64, z: f64, name: str, opts: Map<str, Vec<std.json.Value>> }
+
+@derive(std.Json)
+struct Coordinates { coordinates: Vec<Coordinate>, info: str }
+
+@derive(std.Json)
+struct Position { x: f64, y: f64, z: f64 }
+
+@derive(std.Json)
+struct Positions { coordinates: Vec<Position> }
+
+fn coordinates(c: Config, mut rng: Rng) -> Coordinates fails { MissingField } {
+    let list: Vec<Coordinate> = []
+    for _ in 0..c.int("coords")? {
+        let x = (rng.float(1.0) * 1.0e8).round() / 1.0e8
+        let y = (rng.float(1.0) * 1.0e8).round() / 1.0e8
+        let z = (rng.float(1.0) * 1.0e8).round() / 1.0e8
+        let label = std.text.fmt_f64_fixed_ties_even(rng.float(1.0), 7)
+        let name = "$label ${rng.int(10000)}"
+        let opts: Map<str, Vec<std.json.Value>> = Map.new()
+        opts.insert("1", [std.json.Value.from_i64(1), std.json.Value.Bool(true)])
+        list.push(Coordinate { x, y, z, name, opts })
+    }
+    Coordinates { coordinates: list, info: "some info" }
+}
+
+struct JsonGenerate { data: Coordinates, text: str = "", total: u32 = 0 }
+
+fn JsonGenerate.new(c: Config, mut rng: Rng) -> JsonGenerate fails { MissingField } { JsonGenerate { data: coordinates(c, mut rng)? } }
+
+impl Bench for JsonGenerate {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        s.text = std.json.encode(s.data)
+        if s.text.starts_with("{\"coordinates\":") { s.total += 1 }
+    }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+@overflow(wrap)
+fn mean_checksum(x: f64, y: f64, z: f64, count: u64) -> u32 {
+    let n = count.to_f64()
+    checksum_f64(x / n) + checksum_f64(y / n) + checksum_f64(z / n)
+}
+
+struct JsonDom { text: str, total: u32 = 0 }
+
+fn JsonDom.new(c: Config, mut rng: Rng) -> JsonDom fails { MissingField } { JsonDom { text: std.json.encode(coordinates(c, mut rng)?) } }
+
+fn number(v: std.json.Value, key: str) -> f64 {
+    let .Some(field) = v.get_view(key) else { return 0.0 }
+    field.as_f64() ?? 0.0
+}
+
+fn dom_checksum(text: str) -> u32 fails { std.json.Bad } {
+    let root = std.json.Value.parse(text)?
+    let .Some(list) = root.get_view("coordinates") else { return 0 }
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let z: f64 = 0.0
+    for i in 0..list.len() {
+        if list.at_view(i) is .Some(item) {
+            x += number(item, "x")
+            y += number(item, "y")
+            z += number(item, "z")
+        }
+    }
+    mean_checksum(x, y, z, list.len())
+}
+
+impl Bench for JsonDom {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) { s.total = s.total.wrapping_add(dom_checksum(s.text) ?? 0) }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+struct JsonMapping { text: str, total: u32 = 0 }
+
+fn JsonMapping.new(c: Config, mut rng: Rng) -> JsonMapping fails { MissingField } { JsonMapping { text: std.json.encode(coordinates(c, mut rng)?) } }
+
+fn mapping_checksum(text: str) -> u32 fails { std.json.Bad } {
+    let data = std.json.decode<Positions>(text)?
+    positions_checksum(data.coordinates)
+}
+
+fn positions_checksum(points: [Position]) -> u32 {
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let z: f64 = 0.0
+    for p in points {
+        x += p.x
+        y += p.y
+        z += p.z
+    }
+    mean_checksum(x, y, z, points.len())
+}
+
+impl Bench for JsonMapping {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) { s.total = s.total.wrapping_add(mapping_checksum(s.text) ?? 0) }
+    fn result(mut s: Self) -> u32 { s.total }
+}
+
+struct CsvParse { text: std.bytes.Bytes, total: u32 = 0 }
+
+fn CsvParse.new(c: Config, mut rng: Rng) -> CsvParse fails { MissingField } {
+    let out = std.bytes.Bytes.new()
+    for i in 0..c.int("rows")? {
+        let x = rng.float(1.0)
+        let z = rng.float(1.0)
+        let y = rng.float(1.0)
+        out.push_str("\"point ")
+        out.push_byte('A' + (i % 26).to_u8())
+        out.push_str("\\n, \"\"${i % 100}\"\"\",")
+        out.push_str("${std.text.fmt_f64_fixed_ties_even(x, 10)},,${std.text.fmt_f64_fixed_ties_even(z, 10)},")
+        out.push_str("\"[${i % 2 == 0}\\n, ${i % 100}]\",${std.text.fmt_f64_fixed_ties_even(y, 10)}\n")
+    }
+    CsvParse { text: out }
+}
+
+fn csv_points(data: [u8]) -> Vec<Position> fails { csv.Error, std.Malformed } {
+    let points: Vec<Position> = []
+    let opts = csv.Options.rfc4180()
+    let cursor = csv.Cursor.new(0, 1)
+    let rec = csv.OwnedRecord.new()
+    while cursor.next_record(data, opts, mut rec)? is .Some(_) {
+        points.push(Position {
+            x: std.num.parse_f64_bytes(rec.field(1))?,
+            y: std.num.parse_f64_bytes(rec.field(5))?,
+            z: std.num.parse_f64_bytes(rec.field(3))?,
+        })
+    }
+    points
+}
+
+impl Bench for CsvParse {
+    fn run(mut s: Self, mut rng: Rng, iteration: u64) {
+        let points = csv_points(s.text) ?? []
+        if points.len() > 0 { s.total = s.total.wrapping_add(positions_checksum(points)) }
+    }
+    fn result(mut s: Self) -> u32 { s.total.wrapping_add(checksum(s.text)) }
+}
