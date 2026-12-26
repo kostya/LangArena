@@ -1,12 +1,10 @@
-# Compress::LZWEncode and LZWDecode: Lempel-Ziv-Welch with codes of 16 bits
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from compress_data import generate_test_data
 
 def put_code(result: list[u8], code: int):
     result.append(u8(code >> 8 & 0xFF))
     result.append(u8(code & 0xFF))
 
-# A phrase is a text here, one character for each byte: a list cannot be the key of a dict
 def lzw_encode(input: list[u8]) -> list[u8]:
     result: list[u8] = []
     if not input:
@@ -24,7 +22,6 @@ def lzw_encode(input: list[u8]) -> list[u8]:
     put_code(result, codes[current])
     return result
 
-# Phrases are bytes here: a str is UTF-8 and would write two bytes for a value above 127
 def lzw_decode(encoded: list[u8]) -> list[u8]:
     result: list[u8] = []
     if not encoded:
@@ -69,6 +66,3 @@ class LZWDecode(LZWEncode):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Compress::LZWEncode": LZWEncode(), "Compress::LZWDecode": LZWDecode()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

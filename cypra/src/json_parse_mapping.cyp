@@ -1,6 +1,5 @@
-# Json::ParseMapping: json.loads() reads the text straight into the types of the program
 import json
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import checksum_f64
 from json_generate import coordinates, to_text
 
@@ -37,6 +36,3 @@ class ParseMapping(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Json::ParseMapping": ParseMapping()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

@@ -1,4 +1,3 @@
-# LangArena in Cypra: main [run.js [part of a name]] runs the benchmarks that the file lists
 import binarytrees
 import brainfuck_array, brainfuck_recursion
 import matmul, matmul_m

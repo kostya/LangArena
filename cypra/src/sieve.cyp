@@ -1,5 +1,4 @@
-# Etc::Sieve: counts the prime numbers up to a limit
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 
 class Sieve(Benchmark):
     limit: int = 0
@@ -25,6 +24,3 @@ class Sieve(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Etc::Sieve": Sieve()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

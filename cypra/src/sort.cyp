@@ -1,5 +1,4 @@
-# Sort: quicksort and merge sort by hand, and the sort of the language
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_int
 
 class SortBenchmark(Benchmark):
@@ -73,6 +72,3 @@ class Self(SortBenchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Sort::Quick": Quick(), "Sort::Merge": Merge(), "Sort::Self": Self()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

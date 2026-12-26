@@ -1,5 +1,4 @@
-# Etc::GameOfLife: a matrix of cells, and every cell refers to its eight neighbours
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_float
 
 class Cell:
@@ -62,7 +61,7 @@ class Grid:
                     count += 1
         return count
 
-    def compute_hash(self) -> u32:                   # FNV
+    def compute_hash(self) -> u32:
         hash: u32 = 2166136261
         for row in self.cells:
             for cell in row:
@@ -87,6 +86,3 @@ class GameOfLife(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Etc::GameOfLife": GameOfLife()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

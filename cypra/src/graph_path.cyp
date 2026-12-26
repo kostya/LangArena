@@ -1,7 +1,6 @@
-# Graph::BFS, DFS and AStar: the length of the shortest path between two vertices of a random graph
 from collections import deque
 from heapq import heappush, heappop
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_int
 
 FAR: i32 = 2147483647
@@ -32,7 +31,6 @@ class Graph:
                 if 0 <= u < self.vertices and u != v:
                     self.add_edge(v, u)
 
-# What the three searches share
 class GraphPath(Benchmark):
     def prepare(self):
         vertices = config_i64(self.name, "vertices")
@@ -40,7 +38,6 @@ class GraphPath(Benchmark):
         self.graph = Graph(vertices, jumps, config_i64(self.name, "jump_len"))
         self.graph.generate_random()
 
-    # The number of edges between two vertices, or -1
     def shortest_path(self, start: int, target: int) -> int:
         raise NotImplementedError("shortest_path")
 
@@ -93,7 +90,7 @@ class AStar(GraphPath):
         best_f = [FAR] * self.graph.vertices
         g_score[start] = 0
         best_f[start] = self.heuristic(i32(start), i32(target))
-        open_set = [(best_f[start], i32(start))]     # a heap
+        open_set = [(best_f[start], i32(start))]
         while open_set:
             _, v = heappop(open_set)
             if v == target:
@@ -110,6 +107,3 @@ class AStar(GraphPath):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Graph::BFS": BFS(), "Graph::DFS": DFS(), "Graph::AStar": AStar()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

@@ -1,7 +1,6 @@
-# Maze: cells that refer to their neighbours; a maze is dug, then searched breadth-first and with A*
 import heapq
 from collections import deque
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_int
 
 enum Kind:
@@ -120,7 +119,7 @@ class Maze:
     def middle_cell(self) -> Cell:
         return self.cells[self.h // 2][self.w // 2]
 
-    def checksum(self) -> u32:                       # FNV
+    def checksum(self) -> u32:
         hash: u32 = 2166136261
         for row in self.cells:
             for cell in row:
@@ -165,7 +164,7 @@ class PathFinder(Benchmark):
 
 struct PathNode:
     cell: Cell
-    parent: i32                                      # index of the node before it
+    parent: i32
 
 class BFS(PathFinder):
     def find(self, start: Cell, target: Cell) -> list[Cell]:
@@ -217,7 +216,7 @@ class AStar(PathFinder):
         f_start = self.heuristic(start, target)
         g_score[start_index] = 0
         best_f[start_index] = f_start
-        open_set = [(f_start, i32(start_index))]     # a heap
+        open_set = [(f_start, i32(start_index))]
 
         while open_set:
             _, current = heapq.heappop(open_set)
@@ -245,6 +244,3 @@ class AStar(PathFinder):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Maze::Generator": Generator(), "Maze::BFS": BFS(), "Maze::AStar": AStar()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

@@ -1,6 +1,5 @@
-# Etc::NeuralNet: neurons and synapses as objects that point to one another; learns XOR
 from math import exp
-from bench import Benchmark, run_benchmarks
+from bench import Benchmark
 from helper import checksum_f64, next_float
 
 LEARNING_RATE = 1.0
@@ -118,6 +117,3 @@ class NeuralNet(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Etc::NeuralNet": NeuralNet()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

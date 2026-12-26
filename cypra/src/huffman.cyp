@@ -1,6 +1,5 @@
-# Compress::HuffEncode and HuffDecode: Huffman coding; every run builds the tree of codes
 from bisect import bisect_left
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from compress_data import generate_test_data
 
 class HuffmanNode:
@@ -10,7 +9,7 @@ class HuffmanNode:
     left: HuffmanNode? = None
     right: HuffmanNode? = None
 
-class HuffmanCodes:                      # a code: the lowest code_lengths[byte] bits of codes[byte]
+class HuffmanCodes:
     code_lengths: list[int] = [0] * 256
     codes: list[int] = [0] * 256
 
@@ -110,6 +109,3 @@ class HuffDecode(HuffEncode):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Compress::HuffEncode": HuffEncode(), "Compress::HuffDecode": HuffDecode()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

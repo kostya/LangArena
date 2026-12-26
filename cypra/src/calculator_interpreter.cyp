@@ -1,8 +1,6 @@
-# Calculator::Interpreter: evaluates the tree of Calculator::Ast in a new interpreter each time
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from calculator_ast import Node, Parser, random_program
 
-# Division that rounds towards zero; dividing by zero gives 0
 def simple_div(a: int, b: int) -> int:
     if b == 0:
         return 0
@@ -23,11 +21,11 @@ class Interpreter:
             case BinaryOp(op, left, right):
                 a, b = self.evaluate(left), self.evaluate(right)
                 match op:
-                    case 43: return a +% b                          # +
-                    case 45: return a -% b                          # -
-                    case 42: return a *% b                          # *
-                    case 47: return simple_div(a, b)                # /
-                    case 37: return simple_mod(a, b)                # %
+                    case 43: return a +% b
+                    case 45: return a -% b
+                    case 42: return a *% b
+                    case 47: return simple_div(a, b)
+                    case 37: return simple_mod(a, b)
                     case _: return 0
             case Assignment(name, expr):
                 value = self.evaluate(expr)
@@ -51,6 +49,3 @@ class CalculatorInterpreter(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Calculator::Interpreter": CalculatorInterpreter()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

@@ -1,4 +1,3 @@
-# The helpers that all languages of LangArena share: the same random numbers and the same checksums
 IM, IA, IC, INIT = 139968, 3877, 29573, 42
 last = INIT
 
@@ -6,12 +5,12 @@ def reset():
     global last
     last = INIT
 
-def next_int(limit: int) -> int:                     # 0 <= x < limit
+def next_int(limit: int) -> int:
     global last
     last = (last * IA + IC) % IM
     return last * limit // IM
 
-def next_range(lo: int, hi: int) -> int:             # lo <= x <= hi
+def next_range(lo: int, hi: int) -> int:
     return next_int(hi - lo + 1) + lo
 
 def next_float(limit: float = 1.0) -> float:
@@ -19,7 +18,6 @@ def next_float(limit: float = 1.0) -> float:
     last = (last * IA + IC) % IM
     return limit * last / IM
 
-# djb2 over the bytes; numbers of type u32 wrap around with +%
 def checksum_bytes(data: list[u8]) -> u32:
     h: u32 = 5381
     for b in data:

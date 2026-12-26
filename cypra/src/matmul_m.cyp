@@ -1,5 +1,4 @@
-# Matmul::T4, T8, T16: the same product, its rows in 4, 8 or 16 parts that are computed in parallel
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import checksum_f64
 from matmul import Matrix, dot, matgen, transpose
 
@@ -35,6 +34,3 @@ def benchmarks() -> dict[str, Benchmark]:
         "Matmul::T8": Threads(parts=8),
         "Matmul::T16": Threads(parts=16),
     }
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

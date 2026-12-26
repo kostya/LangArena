@@ -1,5 +1,4 @@
-# Matmul::Single: the product of two square matrices, rows times columns
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import checksum_f64
 
 type Matrix = list[list[float]]
@@ -11,7 +10,6 @@ def matgen(n: int) -> Matrix:
 def transpose(m: Matrix) -> Matrix:
     return [[row[j] for row in m] for j in range(len(m))]
 
-# sum() would correct rounding errors, which the other languages do not do
 def dot(a: list[float], b: list[float]) -> float:
     s = 0.0
     for x, y in zip(a, b):
@@ -38,6 +36,3 @@ class Single(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Matmul::Single": Single()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

@@ -1,5 +1,4 @@
-# Brainfuck::Array: an interpreter that jumps between matching brackets with a table
-from bench import Benchmark, config_s, run_benchmarks
+from bench import Benchmark, config_s
 
 class Tape:
     cells: list[u8] = bytes(30000)
@@ -88,6 +87,3 @@ class Brainfuck(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Brainfuck::Array": Brainfuck()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

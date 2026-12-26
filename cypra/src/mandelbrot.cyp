@@ -1,5 +1,4 @@
-# CLBG::Mandelbrot: a picture with one bit for each pixel
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import checksum_bytes
 
 ITER = 50
@@ -32,7 +31,7 @@ class Mandelbrot(Benchmark):
                     i += 1
                 byte = byte << 1 | (1 if tr + ti <= LIMIT * LIMIT else 0)
                 bits += 1
-                if x == w - 1 and bits < 8:                # the last byte of a line is filled up
+                if x == w - 1 and bits < 8:
                     byte <<= 8 - bits
                     bits = 8
                 if bits == 8:
@@ -43,6 +42,3 @@ class Mandelbrot(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"CLBG::Mandelbrot": Mandelbrot()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

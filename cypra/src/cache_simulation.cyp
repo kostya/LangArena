@@ -1,5 +1,4 @@
-# Etc::CacheSimulation: an LRU cache, made of a dict and a doubly linked list of nodes
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_int
 
 class Node:
@@ -11,8 +10,8 @@ class Node:
 class LruCache:
     capacity: int
     cache: dict[str, Node] = {}
-    head: Node? = None                   # used last
-    tail: Node? = None                   # not used for the longest time
+    head: Node? = None
+    tail: Node? = None
     size: int = 0
 
     def get(self, key: str) -> str?:
@@ -95,6 +94,3 @@ class CacheSimulation(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Etc::CacheSimulation": CacheSimulation()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

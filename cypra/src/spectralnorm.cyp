@@ -1,6 +1,5 @@
-# CLBG::Spectralnorm: the spectral norm of an endless matrix, by the power method
 from math import sqrt
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import checksum_f64
 
 def a(i: int, j: int) -> float:
@@ -16,7 +15,7 @@ def a_times(u: list[float]) -> list[float]:
         result[i] = total
     return result
 
-def at_times(u: list[float]) -> list[float]:         # with the transposed matrix
+def at_times(u: list[float]) -> list[float]:
     result = [0.0] * len(u)
     for i in range(len(u)):
         total = 0.0
@@ -45,6 +44,3 @@ class Spectralnorm(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"CLBG::Spectralnorm": Spectralnorm()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

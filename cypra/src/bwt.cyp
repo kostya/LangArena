@@ -1,12 +1,10 @@
-# Compress::BWTEncode and BWTDecode: the Burrows-Wheeler transform and its inverse
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from compress_data import generate_test_data
 
 class BWTResult:
-    transformed: list[u8] = []           # the last column of the sorted rotations
-    original_idx: int = 0                # the row of the input itself
+    transformed: list[u8] = []
+    original_idx: int = 0
 
-# Where the bytes of each value begin when all are sorted
 def first_positions(data: list[u8]) -> list[i32]:
     counts = [i32(0)] * 256
     for byte in data:
@@ -18,7 +16,6 @@ def first_positions(data: list[u8]) -> list[i32]:
         total += counts[i]
     return positions
 
-# Sorts by the first 2k characters; `rank` holds the order by the first k. Returns the new ranks
 def sort_by_twice(sa: list[i32], rank: list[i32], k: int) -> list[i32]:
     n = len(sa)
     pairs = [(rank[i], rank[(i + k) % n]) for i in range(n)]
@@ -34,7 +31,7 @@ def bwt_transform(input: list[u8]) -> BWTResult:
     if n == 0:
         return BWTResult()
     positions = first_positions(input)
-    sa = [i32(0)] * n                    # the rotations in sorted order, by their places
+    sa = [i32(0)] * n
     counts = [i32(0)] * 256
     for i, byte in enumerate(input):
         sa[positions[byte] + counts[byte]] = i32(i)
@@ -50,7 +47,7 @@ def bwt_transform(input: list[u8]) -> BWTResult:
         rank[i] = current_rank
 
     k = 1
-    while k < n:                         # the ranks of the first k characters are known
+    while k < n:
         rank = sort_by_twice(sa, rank, k)
         k *= 2
 
@@ -98,6 +95,3 @@ class BWTDecode(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Compress::BWTEncode": BWTEncode(), "Compress::BWTDecode": BWTDecode()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

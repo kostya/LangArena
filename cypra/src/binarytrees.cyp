@@ -1,5 +1,4 @@
-# Binarytrees: builds a full binary tree and adds up its nodes; as linked objects and as an arena
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 
 class TreeNode:
     item: i32
@@ -70,6 +69,3 @@ class Arena(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Binarytrees::Obj": Obj(), "Binarytrees::Arena": Arena()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

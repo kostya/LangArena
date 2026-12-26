@@ -1,11 +1,9 @@
-# Distance::Jaro and Distance::NGram: how similar are two texts? Asked for many random pairs
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_int
 
 def random_text(size: int) -> str:
     return "".join(["abcdefghij"[next_int(10)] for _ in range(size)])
 
-# n pairs of texts of 4 to m + 3 characters
 def random_pairs(n: int, m: int) -> list[(str, str)]:
     pairs: list[(str, str)] = []
     for _ in range(n):
@@ -58,9 +56,8 @@ class Jaro(Distance):
         transpositions //= 2
         return (matches / len1 + matches / len2 + (matches - transpositions) / matches) / 3.0
 
-N = 4                                    # characters of a gram
+N = 4
 
-# The four characters from place i on as one number
 def gram_at(s: str, i: int) -> u32:
     high = u32(ord(s[i])) << 24 | u32(ord(s[i + 1])) << 16
     return high | u32(ord(s[i + 2])) << 8 | u32(ord(s[i + 3]))
@@ -85,6 +82,3 @@ class NGram(Distance):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Distance::Jaro": Jaro(), "Distance::NGram": NGram()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

@@ -1,6 +1,5 @@
-# Etc::LogParser: counts the matches of thirteen regular expressions in the log of a web server
 import re
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 
 PATTERNS = [
     ("errors", re.compile(r" [5][0-9]{2} | [4][0-9]{2} ")),
@@ -56,6 +55,3 @@ class LogParser(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Etc::LogParser": LogParser()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

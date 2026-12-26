@@ -1,6 +1,5 @@
-# CLBG::Nbody: the sun and four planets, as objects
 from math import pi, sqrt
-from bench import Benchmark, run_benchmarks
+from bench import Benchmark
 from helper import checksum_f64
 
 SOLAR_MASS = 4 * pi * pi
@@ -15,7 +14,6 @@ class Planet:
     vz: float
     mass: float
 
-    # attracts the planets behind it in the list and is attracted by them, then moves
     def advance(self, bodies: list[Planet], start: int, dt: float):
         for i in range(start, len(bodies)):
             b = bodies[i]
@@ -107,6 +105,3 @@ class Nbody(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"CLBG::Nbody": Nbody()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

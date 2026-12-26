@@ -1,5 +1,4 @@
-# Etc::Words: counts the words of a text and finds the most frequent one
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_int, checksum_str
 
 class Words(Benchmark):
@@ -26,6 +25,3 @@ class Words(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Etc::Words": Words()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

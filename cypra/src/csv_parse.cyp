@@ -1,6 +1,5 @@
-# CSV::Parse: rows with quoted texts are read into points, whose coordinates are averaged
 import csv
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_float, checksum_str, checksum_f64
 
 struct Point:
@@ -42,6 +41,3 @@ class CsvParse(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"CSV::Parse": CsvParse()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

@@ -1,15 +1,14 @@
-# The harness: runs the benchmarks of a configuration file in its order, prints time and checksum
 import json, sys, time
 from helper import reset
 
 class Benchmark:
-    name: str = ""                       # as in the configuration; set before prepare()
+    name: str = ""
     result: u32 = 0
 
-    def prepare(self):                   # not timed
+    def prepare(self):
         pass
 
-    def run(self, iteration: int):       # timed, and called `iterations` times
+    def run(self, iteration: int):
         raise NotImplementedError("run")
 
     def warmup(self, iterations: int):
@@ -45,7 +44,6 @@ def warmup_iterations(name: str) -> int:
         return config_i64(name, "warmup_iterations")
     return max(int(config_i64(name, "iterations") * 0.2), 1)
 
-# `complete`: the table should contain everything that the configuration lists
 def run_benchmarks(table: dict[str, Benchmark], complete: bool = False):
     wanted = sys.argv[2].lower() if len(sys.argv) > 2 else ""
     print("start:", time.time_ns() // 1_000_000)
@@ -59,7 +57,7 @@ def run_benchmarks(table: dict[str, Benchmark], complete: bool = False):
             if complete:
                 print(f"Warning: Benchmark '{name}' defined in config but not found in code")
             continue
-        b = table.pop(name)              # its memory is free again after its run
+        b = table.pop(name)
         b.name = name
         iterations = config_i64(name, "iterations")
         reset()

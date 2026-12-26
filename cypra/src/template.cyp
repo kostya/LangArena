@@ -1,6 +1,5 @@
-# Template::Regex and Template::Parse: replaces every {{ NAME }} in a page by its value
 import re
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import checksum_str, checksum_bytes
 
 FIRST_NAMES = ["John", "Jane", "Bob", "Alice", "Charlie", "Diana", "Sarah", "Mike"]
@@ -65,6 +64,3 @@ class TemplateParse(Template):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Template::Regex": TemplateRegex(), "Template::Parse": TemplateParse()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

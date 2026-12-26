@@ -1,5 +1,4 @@
-# Calculator::Ast: parses a random program of assignments by recursive descent into a tree
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_int, checksum_str
 
 enum Node:
@@ -34,7 +33,7 @@ def random_program(n: int) -> str:
 class Parser:
     input: list[u8]
     pos: int = 0
-    current: u8 = 0                      # the byte at pos, 0 at the end
+    current: u8 = 0
 
     def __init__(self, input: list[u8]):
         self.input = input
@@ -134,6 +133,3 @@ class CalculatorAst(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Calculator::Ast": CalculatorAst()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

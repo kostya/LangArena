@@ -1,6 +1,5 @@
-# Json::ParseDom: json.loads() builds the document, the averages are taken out of it
 import json
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import checksum_f64
 from json_generate import coordinates, to_text
 
@@ -26,6 +25,3 @@ class ParseDom(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Json::ParseDom": ParseDom()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

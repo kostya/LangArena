@@ -1,6 +1,5 @@
-# Compress::ArithEncode and ArithDecode: arithmetic coding with the frequencies of the bytes
 from bisect import bisect_right
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from compress_data import generate_test_data
 
 HALF = 0x80000000
@@ -11,7 +10,7 @@ class ArithResult:
     bit_count: int = 0
     frequencies: list[int] = []
 
-class FreqTable:                         # byte s owns the numbers from low[s] to high[s] - 1
+class FreqTable:
     total: int = 0
     low: list[int] = []
     high: list[int] = []
@@ -22,7 +21,7 @@ class FreqTable:                         # byte s owns the numbers from low[s] t
             self.total += f
             self.high.append(self.total)
 
-class BitOutputStream:                   # the highest bit of a byte comes first
+class BitOutputStream:
     buffer: int = 0
     bit_pos: int = 0
     bytes: list[u8] = []
@@ -37,7 +36,6 @@ class BitOutputStream:                   # the highest bit of a byte comes first
             self.buffer = 0
             self.bit_pos = 0
 
-    # A bit, and the opposite one for each that had to wait for it
     def write_bits(self, bit: int, pending: int):
         self.write_bit(bit)
         for _ in range(pending):
@@ -80,7 +78,7 @@ def arith_encode(data: list[u8]) -> ArithResult:
     output.write_bits(0 if low < QUARTER else 1, pending + 1)
     return ArithResult(output.flush(), output.bits_written, frequencies)
 
-class BitInputStream:                    # zeros follow after the last byte
+class BitInputStream:
     bytes: list[u8]
     byte_pos: int = 0
     bit_pos: int = 0
@@ -159,6 +157,3 @@ class ArithDecode(ArithEncode):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Compress::ArithEncode": ArithEncode(), "Compress::ArithDecode": ArithDecode()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

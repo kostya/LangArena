@@ -1,7 +1,6 @@
-# Base64::Decode with the module base64
 import base64
 from base64_encode import preview
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import checksum_str
 
 class Decode(Benchmark):
@@ -23,6 +22,3 @@ class Decode(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Base64::Decode": Decode()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

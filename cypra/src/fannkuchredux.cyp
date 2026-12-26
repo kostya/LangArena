@@ -1,8 +1,7 @@
-# CLBG::Fannkuchredux: the most flips of a pancake pile, over all permutations
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 
 def fannkuch(n: int) -> (int, int):
-    first = list(range(n))               # the current permutation
+    first = list(range(n))
     count = [0] * n
     most, total, number = 0, 0, 0
     r = n
@@ -48,6 +47,3 @@ class Fannkuchredux(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"CLBG::Fannkuchredux": Fannkuchredux()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

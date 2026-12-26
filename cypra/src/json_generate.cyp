@@ -1,6 +1,5 @@
-# Json::Generate: json.dumps() writes the fields of the classes
 import json
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 from helper import next_float, next_int
 
 class Coordinate:
@@ -35,6 +34,3 @@ class Generate(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Json::Generate": Generate()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

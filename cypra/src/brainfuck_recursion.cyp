@@ -1,5 +1,4 @@
-# Brainfuck::Recursion: an interpreter over a tree of operations
-from bench import Benchmark, config_s, run_benchmarks
+from bench import Benchmark, config_s
 
 enum Op:
     Dec
@@ -81,6 +80,3 @@ class Brainfuck(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Brainfuck::Recursion": Brainfuck()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())

@@ -1,6 +1,5 @@
-# Etc::TextRaytracer: three spheres and a light, drawn with letters
 from math import sqrt
-from bench import Benchmark, config_i64, run_benchmarks
+from bench import Benchmark, config_i64
 
 struct Vector:
     x: float
@@ -103,6 +102,3 @@ class TextRaytracer(Benchmark):
 
 def benchmarks() -> dict[str, Benchmark]:
     return {"Etc::TextRaytracer": TextRaytracer()}
-
-if __name__ == "__main__":
-    run_benchmarks(benchmarks())
