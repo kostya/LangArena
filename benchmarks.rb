@@ -76,6 +76,7 @@ LANG_MASKS = {
   'mojo' => ['./mojo', ['.mojo'], ['.pixi', 'target']],
   'gossamer' => ['./gossamer', ['.gos'], ['target', '.gos-cache']],
   'goose' => ['./goose', ['.goose'], ['target']],
+  'cypra' => ['./cypra', ['.cyp'], ['target']],
   'javascript' => ['./javascript', ['.js'], []],
 }
 
@@ -634,6 +635,20 @@ RUNS = [
     deps_cmd: "make deps",
   ),
 
+
+  # ======================================= Cypra ======================================================
+
+  Run.new(
+    name: "Cypra",
+    build_cmd: "make prod",
+    binary_name: "./target/benchmark",
+    run_cmd: "./target/benchmark",
+    version_cmd: "echo \"$(cypra --version), $(gcc --version | head -n 1)\"",
+    dir: "/src/cypra",
+    container: "cypra",
+    group: :prod,
+    deps_cmd: "mkdir -p target",
+  ),
 
   # ======================================= Goose ======================================================
 

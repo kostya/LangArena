@@ -633,6 +633,21 @@ services:
     depends_on:
       - rust
 
+  cypra:
+    <<: *shared
+    image: langarena:cypra
+    working_dir: /src/cypra
+    build:
+      dockerfile: docker/cypra
+      args:
+        # https://github.com/6bjjjj/cypra/releases
+        version: "0.1.0"
+    volumes:
+      - .:/src
+      - ./cache/build/cypra/target:/src/cypra/target
+    depends_on:
+      - base_gcc
+
   goose_clang:
     <<: *shared
     image: langarena:goose_clang

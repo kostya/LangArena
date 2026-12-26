@@ -1,0 +1,8 @@
+FROM langarena:base_gcc
+
+ARG version
+RUN wget --progress=dot:giga -O - \
+    https://github.com/6bjjjj/cypra/releases/download/v$version/cypra-linux-x86_64.tar.gz \
+    | tar -xz -C /usr/local/bin cypra
+# compile the runtime of the language here, not with the first program
+RUN cypra prepare
