@@ -54,8 +54,6 @@ class Gen
       @runs_prod &= @j["#{@tests[0]}-runtime"].keys
       @runs_all &= @j["#{@tests[0]}-runtime"].keys
     end
-
-    calc_anchors
   end
 
   def all_langs
@@ -1146,5 +1144,6 @@ end
 
 g = Gen.new(J)
 g.check_missing
+g.calc_anchors
 g.small_generate
 g.generate
