@@ -27,6 +27,7 @@ LANG_MASKS = {
   'php' => ['./php', ['.php'], [], 'pretty-php $@'],
   'gossamer' => ['./gossamer', ['.gos'], ['target', '.gos-cache'], 'gos fmt $@'],
   'goose' => ['./goose', ['.goose'], ['target'], 'goose format $@'],
+  'cypra' => ['./cypra', ['.cyp'], ['target'], 'cypra fmt $@'],
   'javascript' => ['./javascript', ['.js'], [], 'npx oxfmt $@ < /dev/null'],
 }
 
@@ -87,7 +88,7 @@ def remove_comments(filepath, lang)
       end
     end
           
-  when 'crystal', 'julia', 'nim', 'python', 'ruby', 'mojo'
+  when 'crystal', 'julia', 'nim', 'python', 'ruby', 'mojo', 'cypra'
     content.gsub!(/^=begin[\s\S]*?^=end/m, '')
   
     lines = content.lines.map do |line|
