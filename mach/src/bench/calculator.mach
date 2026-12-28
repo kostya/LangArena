@@ -1,0 +1,422 @@
+use A: std.allocator;
+use std.collections.map;
+use std.collections.map.Map;
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.format;
+use std.io.writer;
+use std.memory;
+use std.system.panic.panic;
+use std.types.bool.bool;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec BinaryOp {
+    op:    u8;
+    left:  *Node;
+    right: *Node;
+}
+
+rec Assignment {
+    name: str;
+    expr: *Node;
+}
+
+tag Node: u8 {
+    number:     i64;
+    variable:   str;
+    binary:     *BinaryOp;
+    assignment: *Assignment;
+}
+
+fun dup(p: *u8, len: usize) str {
+    val s: *u8 = helper.make[u8](len + 1);
+    memory.copy[u8](s, p, len);
+    s[len] = 0;
+    ret s;
+}
+
+fun free_str(s: str) {
+    helper.free[u8](s, str_len(s) + 1);
+}
+
+fun new_node(n: Node) *Node {
+    val p: *Node = helper.make[Node](1);
+    @p = n;
+    ret p;
+}
+
+fun new_binary(op: u8, left: *Node, right: *Node) *Node {
+    val bin: *BinaryOp = helper.make[BinaryOp](1);
+    @bin = BinaryOp{op: op, left: left, right: right};
+    ret new_node(Node.binary{bin});
+}
+
+fun new_number(value: i64) *Node {
+    ret new_node(Node.number{value});
+}
+
+fun new_variable(name: str) *Node {
+    ret new_node(Node.variable{dup(name, str_len(name))});
+}
+
+fun new_assignment(name: str, expr: *Node) *Node {
+    val a: *Assignment = helper.make[Assignment](1);
+    @a = Assignment{name: dup(name, str_len(name)), expr: expr};
+    ret new_node(Node.assignment{a});
+}
+
+fun free_node(n: *Node) {
+    if (n == nil) { ret; }
+    if (sel n.variable) {
+        free_str(n.variable);
+    }
+    or (sel n.binary) {
+        val bin: *BinaryOp = n.binary;
+        free_node(bin.left);
+        free_node(bin.right);
+        helper.free[BinaryOp](bin, 1);
+    }
+    or (sel n.assignment) {
+        val a: *Assignment = n.assignment;
+        free_str(a.name);
+        free_node(a.expr);
+        helper.free[Assignment](a, 1);
+    }
+    helper.free[Node](n, 1);
+}
+
+rec Parser {
+    input:   str;
+    pos:     usize;
+    len:     usize;
+    current: u8;
+}
+
+fun is_digit(c: u8) bool {
+    ret c >= '0' && c <= '9';
+}
+
+fun is_letter(c: u8) bool {
+    ret (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+fun is_whitespace(c: u8) bool {
+    ret c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+fun parser_init(p: *Parser, input: str) {
+    p.input   = input;
+    p.pos     = 0;
+    p.len     = str_len(input);
+    p.current = 0;
+    if (p.len > 0) { p.current = input[0]; }
+}
+
+fun advance(p: *Parser) {
+    p.pos = p.pos + 1;
+    if (p.pos >= p.len) { p.current = 0; }
+    or                  { p.current = p.input[p.pos]; }
+}
+
+fun skip_whitespace(p: *Parser) {
+    for (is_whitespace(p.current)) { advance(p); }
+}
+
+fun parse_number(p: *Parser) *Node {
+    var value: i64 = 0;
+    for (is_digit(p.current)) {
+        value = value * 10 + (p.current - '0')::i64;
+        advance(p);
+    }
+    ret new_number(value);
+}
+
+fun parse_variable(p: *Parser) *Node {
+    val start: usize = p.pos;
+    for (is_letter(p.current) || is_digit(p.current)) { advance(p); }
+    val name: str = dup(?p.input[start], p.pos - start);
+    skip_whitespace(p);
+
+    var node: *Node = nil;
+    if (p.current == '=') {
+        advance(p);
+        node = new_assignment(name, parse_expression(p));
+    }
+    or {
+        node = new_variable(name);
+    }
+    free_str(name);
+    ret node;
+}
+
+fun parse_factor(p: *Parser) *Node {
+    skip_whitespace(p);
+    if (is_digit(p.current))  { ret parse_number(p); }
+    if (is_letter(p.current)) { ret parse_variable(p); }
+    if (p.current == '(') {
+        advance(p);
+        val node: *Node = parse_expression(p);
+        skip_whitespace(p);
+        if (p.current == ')') { advance(p); }
+        ret node;
+    }
+    advance(p);
+    ret new_number(0);
+}
+
+fun parse_term(p: *Parser) *Node {
+    var node: *Node = parse_factor(p);
+    for {
+        skip_whitespace(p);
+        if (p.current != '*' && p.current != '/' && p.current != '%') { brk; }
+        val op: u8 = p.current;
+        advance(p);
+        node = new_binary(op, node, parse_factor(p));
+    }
+    ret node;
+}
+
+fun parse_expression(p: *Parser) *Node {
+    var node: *Node = parse_term(p);
+    for {
+        skip_whitespace(p);
+        if (p.current != '+' && p.current != '-') { brk; }
+        val op: u8 = p.current;
+        advance(p);
+        node = new_binary(op, node, parse_term(p));
+    }
+    ret node;
+}
+
+fun parse_all(p: *Parser, out: *Vector[*Node]) {
+    for (p.current != 0) {
+        skip_whitespace(p);
+        if (p.current == 0) { brk; }
+        helper.push[*Node](out, parse_expression(p));
+        skip_whitespace(p);
+        for (p.current == '\n') {
+            advance(p);
+            skip_whitespace(p);
+        }
+    }
+}
+
+fun generate(m: *writer.Memory, operations: i64) str {
+    var w: writer.Writer                  = writer.memory_growing(m, ?helper.alloc);
+    var r: res[usize, format.FormatError] = format.format(?w, "v0 = 1\n");
+    var k: i32                            = 0;
+    for (k < 10) {
+        r = format.format(?w, "v{} = v{} + {}\n", k + 1, k, k + 1);
+        k = k + 1;
+    }
+    var i: i64 = 0;
+    for (i < operations) {
+        val v: i32 = (i + 10)::i32;
+        r = format.format(?w, "v{} = v{} + ", v, v - 1);
+        val pick: u32 = helper.next_int(10);
+        if (pick == 0) {
+            r = format.format(?w, "(v{} / 3) * 4 - {} / (3 + (18 - v{})) % v{} + 2 * ((9 - v{}) * (v{} + 7))", v - 1, i, v - 2, v - 3, v - 6, v - 5);
+        }
+        or (pick == 1) {
+            r = format.format(?w, "v{} + (v{} + v{}) * v{} - (v{} / v{})", v - 1, v - 2, v - 3, v - 4, v - 5, v - 6);
+        }
+        or (pick == 2) {
+            r = format.format(?w, "(3789 - (((v{})))) + 1", v - 7);
+        }
+        or (pick == 3) {
+            r = format.format(?w, "4/2 * (1-3) + v{}/v{}", v - 9, v - 5);
+        }
+        or (pick == 4) {
+            r = format.format(?w, "1+2+3+4+5+6+v{}", v - 1);
+        }
+        or (pick == 5) {
+            r = format.format(?w, "(99999 / v{})", v - 3);
+        }
+        or (pick == 6) {
+            r = format.format(?w, "0 + 0 - v{}", v - 8);
+        }
+        or (pick == 7) {
+            r = format.format(?w, "((((((((((v{})))))))))) * 2", v - 6);
+        }
+        or (pick == 8) {
+            r = format.format(?w, "{} * (v{}%6)%7", i, v - 1);
+        }
+        or (pick == 9) {
+            r = format.format(?w, "(1)/(0-v{}) + (v{})", v - 5, v - 7);
+        }
+        r = format.format(?w, "\n");
+        i = i + 1;
+    }
+    ret writer.memory_text(m);
+}
+
+rec Calculator {
+    text:        writer.Memory;
+    program:     str;
+    expressions: Vector[*Node];
+    result:      u32;
+}
+
+fun free_expressions(c: *Calculator) {
+    var i: usize = 0;
+    for (i < c.expressions.len) {
+        free_node(c.expressions.data[i]);
+        i = i + 1;
+    }
+    vector.dnit[*Node](?c.expressions);
+    c.expressions = vector.init[*Node](?helper.alloc);
+}
+
+fun make_program(b: *Bench, c: *Calculator) {
+    var operations: i64 = helper.config_i64(b.name, "operations");
+    if (operations <= 0) { operations = 1000; }
+    c.program     = generate(?c.text, operations);
+    c.expressions = vector.init[*Node](?helper.alloc);
+    c.result      = 0;
+}
+
+fun ast_prepare(b: *Bench) {
+    make_program(b, b.state);
+}
+
+fun ast_run(b: *Bench, iteration: i64) {
+    val c: *Calculator = b.state;
+    free_expressions(c);
+    var p: Parser;
+    parser_init(?p, c.program);
+    parse_all(?p, ?c.expressions);
+
+    val count:  usize = c.expressions.len;
+    var result: u32   = count::u32;
+    if (count > 0) {
+        val last: *Node = c.expressions.data[count - 1];
+        if (sel last.assignment) {
+            result = result + helper.checksum_string(last.assignment.name);
+        }
+    }
+    c.result = c.result + result;
+}
+
+fun checksum(b: *Bench) u32 {
+    val c: *Calculator = b.state;
+    ret c.result;
+}
+
+fun cleanup(b: *Bench) {
+    val c: *Calculator = b.state;
+    free_expressions(c);
+    writer.memory_dnit(?c.text);
+    helper.free[Calculator](c, 1);
+}
+
+fun simple_div(a: i64, b: i64) i64 {
+    if (b == 0)                                { ret 0; }
+    if ((a >= 0 && b > 0) || (a < 0 && b < 0)) { ret a / b; }
+    var abs_a: i64 = a;
+    if (a < 0) { abs_a = -a; }
+    var abs_b: i64 = b;
+    if (b < 0) { abs_b = -b; }
+    ret -(abs_a / abs_b);
+}
+
+fun simple_mod(a: i64, b: i64) i64 {
+    if (b == 0) { ret 0; }
+    ret a - simple_div(a, b) * b;
+}
+
+def Variables: Map[str, i64];
+
+fun set_variable(vars: *Variables, name: str, value: i64) {
+    var key: str       = name;
+    val got: opt[*i64] = map.get[str, i64](vars, ?key);
+    if (sel got.some) {
+        val slot: *i64 = got.some;
+        @slot = value;
+        ret;
+    }
+    val put: res[bool, A.Error] = map.insert[str, i64](vars, dup(name, str_len(name)), value);
+    if (sel put.err) { panic("calculator: out of memory\n"); }
+}
+
+fun evaluate(n: *Node, vars: *Variables) i64 {
+    if (sel n.number) { ret n.number; }
+    if (sel n.variable) {
+        var key: str       = n.variable;
+        val got: opt[*i64] = map.get[str, i64](vars, ?key);
+        if (sel got.some) { ret @got.some; }
+        ret 0;
+    }
+    if (sel n.binary) {
+        val bin:   *BinaryOp = n.binary;
+        val left:  i64       = evaluate(bin.left, vars);
+        val right: i64       = evaluate(bin.right, vars);
+        if (bin.op == '+') { ret left + right; }
+        if (bin.op == '-') { ret left - right; }
+        if (bin.op == '*') { ret left * right; }
+        if (bin.op == '/') { ret simple_div(left, right); }
+        if (bin.op == '%') { ret simple_mod(left, right); }
+        ret 0;
+    }
+    if (sel n.assignment) {
+        val a:     *Assignment = n.assignment;
+        val value: i64         = evaluate(a.expr, vars);
+        set_variable(vars, a.name, value);
+        ret value;
+    }
+    ret 0;
+}
+
+fun interpreter_prepare(b: *Bench) {
+    val c: *Calculator = b.state;
+    make_program(b, c);
+    var p: Parser;
+    parser_init(?p, c.program);
+    parse_all(?p, ?c.expressions);
+}
+
+fun interpreter_run(b: *Bench, iteration: i64) {
+    val c:    *Calculator = b.state;
+    var vars: Variables   = map.init[str, i64](?helper.alloc);
+    var last: i64         = 0;
+    var i:    usize       = 0;
+    for (i < c.expressions.len) {
+        last = evaluate(c.expressions.data[i], ?vars);
+        i    = i + 1;
+    }
+
+    var it:    map.Iter = map.iter[str, i64](?vars);
+    var entry: map.Entry[str, i64];
+    for (map.next[str, i64](?vars, ?it, ?entry)) { free_str(@entry.key); }
+    map.dnit[str, i64](?vars);
+
+    c.result = c.result + (last:~u64)::u32;
+}
+
+fun create(b: *Bench, prepare: fun(*Bench), run: fun(*Bench, i64)) {
+    b.state    = helper.zmake[Calculator](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+fun ast_create(b: *Bench) {
+    create(b, ast_prepare, ast_run);
+}
+
+fun interpreter_create(b: *Bench) {
+    create(b, interpreter_prepare, interpreter_run);
+}
+
+pub fun register() {
+    benchmark.add("Calculator::Ast", ast_create);
+    benchmark.add("Calculator::Interpreter", interpreter_create);
+}

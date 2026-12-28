@@ -1,0 +1,6 @@
+FROM langarena:base
+
+ARG version
+RUN wget --progress=dot:giga -O - \
+    https://github.com/briar-systems/mach/releases/download/v${version}/mach-${version}-x86_64-linux.tar.gz \
+    | tar -xz -C /usr/local/bin mach

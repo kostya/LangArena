@@ -1,0 +1,111 @@
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.format;
+use std.io.writer;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val ITER:  i32 = 50;
+val LIMIT: f64 = 2.0;
+
+rec Mandelbrot {
+    w:      i64;
+    h:      i64;
+    result: Vector[u8];
+}
+
+fun append_header(out: *Vector[u8], w: i32, h: i32) {
+    var buf: [64]u8;
+    var mem: writer.Memory;
+    var to:  writer.Writer = writer.memory(?mem, ?buf[0], 64);
+    format.format(?to, "P4\n{} {}\n", w, h);
+    var i: usize = 0;
+    for (i < mem.len) {
+        helper.push[u8](out, buf[i]);
+        i = i + 1;
+    }
+}
+
+fun prepare(b: *Bench) {
+    val s: *Mandelbrot = b.state;
+    s.w = helper.config_i64(b.name, "w");
+    s.h = helper.config_i64(b.name, "h");
+    if (s.w == 0) { s.w = 200; }
+    if (s.h == 0) { s.h = 200; }
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *Mandelbrot = b.state;
+    val w: i32         = s.w::i32;
+    val h: i32         = s.h::i32;
+
+    append_header(?s.result, w, h);
+
+    var bit_num:  i32 = 0;
+    var byte_acc: u8  = 0;
+    var y:        i32 = 0;
+    for (y < h) {
+        val ci: f64 = 2.0 * y::f64 / h::f64 - 1.0;
+        var x:  i32 = 0;
+        for (x < w) {
+            val cr: f64 = 2.0 * x::f64 / w::f64 - 1.5;
+            var zr: f64 = 0.0;
+            var zi: f64 = 0.0;
+            var tr: f64 = 0.0;
+            var ti: f64 = 0.0;
+            var i:  i32 = 0;
+            for (i < ITER && tr + ti <= LIMIT * LIMIT) {
+                zi = 2.0 * zr * zi + ci;
+                zr = tr - ti + cr;
+                tr = zr * zr;
+                ti = zi * zi;
+                i  = i + 1;
+            }
+            byte_acc = byte_acc << 1;
+            if (tr + ti <= LIMIT * LIMIT) { byte_acc = byte_acc | 0x01; }
+            bit_num = bit_num + 1;
+            if (bit_num == 8) {
+                helper.push[u8](?s.result, byte_acc);
+                byte_acc = 0;
+                bit_num  = 0;
+            }
+            or (x == w - 1) {
+                byte_acc = byte_acc << (8 - (w % 8))::u8;
+                helper.push[u8](?s.result, byte_acc);
+                byte_acc = 0;
+                bit_num  = 0;
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *Mandelbrot = b.state;
+    if (s.result.len == 0) { ret 0; }
+    ret helper.checksum_bytes(s.result.data, s.result.len);
+}
+
+fun cleanup(b: *Bench) {
+    val s: *Mandelbrot = b.state;
+    vector.dnit[u8](?s.result);
+    helper.free[Mandelbrot](s, 1);
+}
+
+fun create(b: *Bench) {
+    val s: *Mandelbrot = helper.zmake[Mandelbrot](1);
+    s.result   = vector.init[u8](?helper.alloc);
+    b.state    = s;
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("CLBG::Mandelbrot", create);
+}

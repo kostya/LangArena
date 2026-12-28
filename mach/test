@@ -1,0 +1,5 @@
+#!/bin/sh
+rm -f ./out/debug/benchmark
+mach dep pull .
+mach build . -p debug -o out/debug/benchmark
+./out/debug/benchmark ../test.js "$@"

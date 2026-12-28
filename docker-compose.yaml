@@ -687,6 +687,22 @@ services:
     depends_on:
       - golang
 
+  mach:
+    <<: *shared
+    image: langarena:mach
+    working_dir: /src/mach
+    build:
+      dockerfile: docker/mach
+      args:
+        # https://github.com/briar-systems/mach/releases
+        version: "8.26.0"
+    volumes:
+      - .:/src
+      - ./cache/build/mach/out:/src/mach/out
+      - ./cache/deps/mach/dep:/src/mach/dep
+    depends_on:
+      - base
+
   julia:
     <<: *shared
     image: langarena:julia

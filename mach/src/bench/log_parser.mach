@@ -1,0 +1,183 @@
+use std.format;
+use std.io.writer;
+use std.system.panic.panic;
+use std.types.bool.bool;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+use std.types.view.View;
+use std.types.view.view;
+
+use regex.api;
+use regex.syntax;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val PATTERNS_COUNT: usize = 13;
+
+val PATTERNS: [PATTERNS_COUNT]str = [PATTERNS_COUNT]str{
+    " [5][0-9]{2} | [4][0-9]{2} ",
+    "(?i)bot|crawler|scanner|spider|indexing|crawl|robot|spider",
+    "(?i)etc/passwd|wp-admin|\\.\\./",
+    "\\d+\\.\\d+\\.\\d+\\.35",
+    "/api/[^ \" ]+",
+    "POST [^ ]* HTTP",
+    "(?i)/login|/signin",
+    "(?i)get|post|put",
+    "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}",
+    "password=[^&\\s\"]+",
+    "token=[^&\\s\"]+|api[_-]?key=[^&\\s\"]+",
+    "session[_-]?id=[^&\\s\"]+",
+    "\\[\\d+/\\w+/\\d+:1[3-7]:\\d+:\\d+ [+\\-]\\d+\\]",
+};
+
+val METHODS:  [4]str  = [4]str{"GET", "POST", "PUT", "DELETE"};
+val PATHS:    [6]str  = [6]str{"/index.html", "/api/users", "/admin", "/images/logo.png", "/etc/passwd", "/wp-admin/setup.php"};
+val STATUSES: [11]i32 = [11]i32{200, 201, 301, 302, 400, 401, 403, 404, 500, 502, 503};
+val AGENTS:   [4]str  = [4]str{"Mozilla/5.0", "Googlebot/2.1", "curl/7.68.0", "scanner/2.0"};
+val USERS:    [8]str  = [8]str{"john", "jane", "alex", "sarah", "mike", "anna", "david", "elena"};
+val DOMAINS:  [6]str  = [6]str{"example.com", "gmail.com", "yahoo.com", "hotmail.com", "company.org", "mail.ru"};
+
+rec Pattern {
+    re:    api.Regex;
+    cache: api.Cache;
+}
+
+rec LogParser {
+    lines_count: i32;
+    log:         *u8;
+    log_cap:     usize;
+    log_size:    usize;
+    checksum:    u32;
+    patterns:    [PATTERNS_COUNT]Pattern;
+    ready:       bool;
+}
+
+fun ip(buf: *[16]u8, mem: *writer.Memory, i: i32) str {
+    var w: writer.Writer = writer.memory(mem, ?buf[0][0], 16);
+    format.format(?w, "192.168.1.{}", i % 255 + 1);
+    ret writer.memory_text(mem);
+}
+
+fun log_line(w: *writer.Writer, i: i32) {
+    var ip_buf: [16]u8;
+    var ip_mem: writer.Memory;
+    val addr:   str = ip(?ip_buf, ?ip_mem, i);
+    if (i % 3 == 0) {
+        format.format(w, "{} - - [{}/Oct/2023:{}:55:36 +0000] \"{} /login?email={}{}@{}&password=secret{} HTTP/1.1\" {} 2326 \"http://{}\" \"{}\"\n",
+            addr, i % 31, i % 60, METHODS[i % 4], USERS[i % 8], i % 100, DOMAINS[i % 6], i % 10000, STATUSES[i % 11], DOMAINS[i % 6], AGENTS[i % 4]);
+    }
+    or (i % 5 == 0) {
+        var token:     [200]u8;
+        var token_mem: writer.Memory;
+        var tw:        writer.Writer = writer.memory(?token_mem, ?token[0], 200);
+        var j:         i32           = 0;
+        for (j < (i % 3) + 1) {
+            format.write_str(?tw, "abcdef123456");
+            j = j + 1;
+        }
+        format.format(w, "{} - - [{}/Oct/2023:{}:55:36 +0000] \"{} /api/data?token={} HTTP/1.1\" {} 2326 \"http://{}\" \"{}\"\n",
+            addr, i % 31, i % 60, METHODS[i % 4], writer.memory_text(?token_mem), STATUSES[i % 11], DOMAINS[i % 6], AGENTS[i % 4]);
+    }
+    or (i % 7 == 0) {
+        format.format(w, "{} - - [{}/Oct/2023:{}:55:36 +0000] \"{} /user/profile?session_id=sess_{:x} HTTP/1.1\" {} 2326 \"http://{}\" \"{}\"\n",
+            addr, i % 31, i % 60, METHODS[i % 4], i * 12345, STATUSES[i % 11], DOMAINS[i % 6], AGENTS[i % 4]);
+    }
+    or {
+        format.format(w, "{} - - [{}/Oct/2023:{}:55:36 +0000] \"{} {} HTTP/1.1\" {} 2326 \"http://{}\" \"{}\"\n",
+            addr, i % 31, i % 60, METHODS[i % 4], PATHS[i % 6], STATUSES[i % 11], DOMAINS[i % 6], AGENTS[i % 4]);
+    }
+}
+
+fun prepare(b: *Bench) {
+    val s: *LogParser = b.state;
+    helper.free[u8](s.log, s.log_cap);
+    s.log = nil;
+
+    s.lines_count = helper.config_i64(b.name, "lines_count")::i32;
+    s.log_cap     = (s.lines_count * 200 + 1)::usize;
+    s.log         = helper.make[u8](s.log_cap);
+    var mem: writer.Memory;
+    var w:   writer.Writer = writer.memory(?mem, s.log, s.log_cap);
+    var i:   i32           = 0;
+    for (i < s.lines_count) {
+        log_line(?w, i);
+        i = i + 1;
+    }
+    writer.memory_text(?mem);
+    s.log_size = mem.len;
+
+    var k: usize = 0;
+    for (k < PATTERNS_COUNT) {
+        val pat:  str                          = PATTERNS[k];
+        val made: res[api.Regex, syntax.Error] = api.compile(?helper.alloc, view(pat, str_len(pat)));
+        if (sel made.err) { panic("log_parser: pattern refused\n"); }
+        s.patterns[k].re = made.ok;
+        val scratch: res[api.Cache, syntax.Error] = api.cache(?helper.alloc, ?s.patterns[k].re);
+        if (sel scratch.err) { panic("log_parser: regex cache refused\n"); }
+        s.patterns[k].cache = scratch.ok;
+        k                   = k + 1;
+    }
+    s.ready = 1;
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s:       *LogParser = b.state;
+    val subject: View       = view(s.log, s.log_size);
+    var matches: [PATTERNS_COUNT]i32;
+    var k:       usize      = 0;
+    for (k < PATTERNS_COUNT) {
+        val p:    *Pattern = ?s.patterns[k];
+        var from: usize    = 0;
+        for {
+            val found: opt[api.Match] = api.find(?p.re, ?p.cache, subject, from);
+            if (sel found.none) { brk; }
+            matches[k] = matches[k] + 1;
+            from       = found.some.end;
+            if (from >= s.log_size) { brk; }
+        }
+        k = k + 1;
+    }
+    var total: u32 = 0;
+    k = 0;
+    for (k < PATTERNS_COUNT) {
+        total = total + matches[k]:~u32;
+        k     = k + 1;
+    }
+    s.checksum = s.checksum + total;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *LogParser = b.state;
+    ret s.checksum;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *LogParser = b.state;
+    helper.free[u8](s.log, s.log_cap);
+    if (s.ready) {
+        var k: usize = 0;
+        for (k < PATTERNS_COUNT) {
+            api.cache_dnit(?s.patterns[k].cache);
+            api.dnit(?s.patterns[k].re);
+            k = k + 1;
+        }
+    }
+    helper.free[LogParser](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[LogParser](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Etc::LogParser", create);
+}

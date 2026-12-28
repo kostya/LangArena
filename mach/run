@@ -1,0 +1,5 @@
+#!/bin/sh
+rm -f ./out/release/benchmark
+mach dep pull .
+mach build . -p release -o out/release/benchmark
+../xtime.rb ./out/release/benchmark ../run.js "$@"

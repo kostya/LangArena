@@ -1,0 +1,130 @@
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Trees {
+    depth:  i64;
+    result: u32;
+    arena:  Vector[Slot];
+}
+
+fun prepare(b: *Bench) {
+    val s: *Trees = b.state;
+    s.depth  = helper.config_i64(b.name, "depth");
+    s.result = 0;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *Trees = b.state;
+    ret s.result;
+}
+
+fun cleanup(b: *Bench) {
+    helper.free[Trees](b.state, 1);
+}
+
+rec Node {
+    left:  *Node;
+    right: *Node;
+    item:  i32;
+}
+
+fun node_new(item: i32, depth: i32) *Node {
+    val n: *Node = helper.make[Node](1);
+    n.item  = item;
+    n.left  = nil;
+    n.right = nil;
+    if (depth > 0) {
+        val shift: i32 = 1 << (depth - 1);
+        n.left  = node_new(item - shift, depth - 1);
+        n.right = node_new(item + shift, depth - 1);
+    }
+    ret n;
+}
+
+fun node_free(n: *Node) {
+    if (n == nil) { ret; }
+    node_free(n.left);
+    node_free(n.right);
+    helper.free[Node](n, 1);
+}
+
+fun node_sum(n: *Node) u32 {
+    var total: u32 = n.item:~u32 + 1;
+    if (n.left != nil)  { total = total + node_sum(n.left); }
+    if (n.right != nil) { total = total + node_sum(n.right); }
+    ret total;
+}
+
+fun obj_run(b: *Bench, iteration: i64) {
+    val s:    *Trees = b.state;
+    val root: *Node  = node_new(0, s.depth::i32);
+    s.result = s.result + node_sum(root);
+    node_free(root);
+}
+
+fun obj_create(b: *Bench) {
+    b.state    = helper.zmake[Trees](1);
+    b.prepare  = prepare;
+    b.run      = obj_run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+rec Slot {
+    item:  i32;
+    left:  i32;
+    right: i32;
+}
+
+fun arena_add(nodes: *Vector[Slot], item: i32) i32 {
+    val idx: i32 = nodes.len::i32;
+    helper.push[Slot](nodes, Slot{item: item, left: -1, right: -1});
+    ret idx;
+}
+
+fun arena_build(nodes: *Vector[Slot], item: i32, depth: i32) i32 {
+    val idx: i32 = arena_add(nodes, item);
+    if (depth > 0) {
+        val shift: i32 = 1 << (depth - 1);
+        val left:  i32 = arena_build(nodes, item - shift, depth - 1);
+        val right: i32 = arena_build(nodes, item + shift, depth - 1);
+        nodes.data[idx].left  = left;
+        nodes.data[idx].right = right;
+    }
+    ret idx;
+}
+
+fun arena_sum(nodes: *Vector[Slot], idx: i32) u32 {
+    if (idx < 0 || idx::usize >= nodes.len) { ret 0; }
+    val n:     *Slot = ?nodes.data[idx];
+    var total: u32   = n.item:~u32 + 1;
+    if (n.left >= 0)  { total = total + arena_sum(nodes, n.left); }
+    if (n.right >= 0) { total = total + arena_sum(nodes, n.right); }
+    ret total;
+}
+
+fun arena_run(b: *Bench, iteration: i64) {
+    val s: *Trees = b.state;
+    s.arena = vector.init[Slot](?helper.alloc);
+    val root: i32 = arena_build(?s.arena, 0, s.depth::i32);
+    s.result = s.result + arena_sum(?s.arena, root);
+    vector.dnit[Slot](?s.arena);
+}
+
+fun arena_create(b: *Bench) {
+    b.state    = helper.zmake[Trees](1);
+    b.prepare  = prepare;
+    b.run      = arena_run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Binarytrees::Obj", obj_create);
+    benchmark.add("Binarytrees::Arena", arena_create);
+}

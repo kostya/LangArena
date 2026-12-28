@@ -1,0 +1,111 @@
+use std.math.float;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Spectralnorm {
+    size: i64;
+    u:    *f64;
+    v:    *f64;
+}
+
+fun eval_a(i: i64, j: i64) f64 {
+    ret 1.0 / ((i + j)::f64 * ((i + j)::f64 + 1.0) / 2.0 + i::f64 + 1.0);
+}
+
+fun times_u(u: *f64, n: i64) *f64 {
+    val out: *f64 = helper.make[f64](n::usize);
+    var i:   i64  = 0;
+    for (i < n) {
+        var sum: f64 = 0.0;
+        var j:   i64 = 0;
+        for (j < n) {
+            sum = sum + eval_a(i, j) * u[j];
+            j   = j + 1;
+        }
+        out[i] = sum;
+        i      = i + 1;
+    }
+    ret out;
+}
+
+fun times_transposed_u(u: *f64, n: i64) *f64 {
+    val out: *f64 = helper.make[f64](n::usize);
+    var i:   i64  = 0;
+    for (i < n) {
+        var sum: f64 = 0.0;
+        var j:   i64 = 0;
+        for (j < n) {
+            sum = sum + eval_a(j, i) * u[j];
+            j   = j + 1;
+        }
+        out[i] = sum;
+        i      = i + 1;
+    }
+    ret out;
+}
+
+fun times_ata_u(u: *f64, n: i64) *f64 {
+    val tmp: *f64 = times_u(u, n);
+    val out: *f64 = times_transposed_u(tmp, n);
+    helper.free[f64](tmp, n::usize);
+    ret out;
+}
+
+fun prepare(b: *Bench) {
+    val s: *Spectralnorm = b.state;
+    s.size = helper.config_i64(b.name, "size");
+    if (s.size <= 0) { s.size = 100; }
+    s.u = helper.make[f64](s.size::usize);
+    s.v = helper.make[f64](s.size::usize);
+    var i: i64 = 0;
+    for (i < s.size) {
+        s.u[i] = 1.0;
+        s.v[i] = 1.0;
+        i      = i + 1;
+    }
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s:     *Spectralnorm = b.state;
+    val new_v: *f64          = times_ata_u(s.u, s.size);
+    val new_u: *f64          = times_ata_u(new_v, s.size);
+    helper.free[f64](s.u, s.size::usize);
+    helper.free[f64](s.v, s.size::usize);
+    s.u = new_u;
+    s.v = new_v;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s:   *Spectralnorm = b.state;
+    var vbv: f64           = 0.0;
+    var vv:  f64           = 0.0;
+    var i:   i64           = 0;
+    for (i < s.size) {
+        vbv = vbv + s.u[i] * s.v[i];
+        vv  = vv + s.v[i] * s.v[i];
+        i   = i + 1;
+    }
+    ret helper.checksum_f64(float.sqrt_f64(vbv / vv));
+}
+
+fun cleanup(b: *Bench) {
+    val s: *Spectralnorm = b.state;
+    helper.free[f64](s.u, s.size::usize);
+    helper.free[f64](s.v, s.size::usize);
+    helper.free[Spectralnorm](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[Spectralnorm](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("CLBG::Spectralnorm", create);
+}

@@ -1,0 +1,156 @@
+use std.math.float;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val PI:            f64 = 3.141592653589793;
+val SOLAR_MASS:    f64 = 4.0 * PI * PI;
+val DAYS_PER_YEAR: f64 = 365.24;
+
+rec Planet {
+    x:    f64;
+    y:    f64;
+    z:    f64;
+    vx:   f64;
+    vy:   f64;
+    vz:   f64;
+    mass: f64;
+}
+
+rec Nbody {
+    bodies:        *Planet;
+    count:         i64;
+    energy_before: f64;
+}
+
+fun planet(x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64, mass: f64) Planet {
+    ret Planet{
+        x:    x, y: y, z: z,
+        vx:   vx * DAYS_PER_YEAR, vy: vy * DAYS_PER_YEAR, vz: vz * DAYS_PER_YEAR,
+        mass: mass * SOLAR_MASS,
+    };
+}
+
+fun energy(b: *Planet, count: i64) f64 {
+    var e: f64 = 0.0;
+    var i: i64 = 0;
+    for (i < count) {
+        val p: *Planet = ?b[i];
+        e = e + 0.5 * p.mass * (p.vx * p.vx + p.vy * p.vy + p.vz * p.vz);
+        var j: i64 = i + 1;
+        for (j < count) {
+            val q:        *Planet = ?b[j];
+            val dx:       f64     = p.x - q.x;
+            val dy:       f64     = p.y - q.y;
+            val dz:       f64     = p.z - q.z;
+            val distance: f64     = float.sqrt_f64(dx * dx + dy * dy + dz * dz);
+            e = e - (p.mass * q.mass) / distance;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    ret e;
+}
+
+fun offset_momentum(b: *Planet, count: i64) {
+    var px: f64 = 0.0;
+    var py: f64 = 0.0;
+    var pz: f64 = 0.0;
+    var i:  i64 = 0;
+    for (i < count) {
+        val p: *Planet = ?b[i];
+        px = px + p.vx * p.mass;
+        py = py + p.vy * p.mass;
+        pz = pz + p.vz * p.mass;
+        i  = i + 1;
+    }
+    b[0].vx = -px / SOLAR_MASS;
+    b[0].vy = -py / SOLAR_MASS;
+    b[0].vz = -pz / SOLAR_MASS;
+}
+
+fun move_from(b: *Planet, count: i64, dt: f64, start: i64) {
+    val b1: *Planet = ?b[start - 1];
+    var j:  i64     = start;
+    for (j < count) {
+        val b2:          *Planet = ?b[j];
+        val dx:          f64     = b1.x - b2.x;
+        val dy:          f64     = b1.y - b2.y;
+        val dz:          f64     = b1.z - b2.z;
+        val distance_sq: f64     = dx * dx + dy * dy + dz * dz;
+        val distance:    f64     = float.sqrt_f64(distance_sq);
+        val mag:         f64     = dt / (distance * distance * distance);
+        val b1_mass_mag: f64     = b1.mass * mag;
+        val b2_mass_mag: f64     = b2.mass * mag;
+        b1.vx = b1.vx - dx * b2_mass_mag;
+        b1.vy = b1.vy - dy * b2_mass_mag;
+        b1.vz = b1.vz - dz * b2_mass_mag;
+        b2.vx = b2.vx + dx * b1_mass_mag;
+        b2.vy = b2.vy + dy * b1_mass_mag;
+        b2.vz = b2.vz + dz * b1_mass_mag;
+        j     = j + 1;
+    }
+    b1.x = b1.x + dt * b1.vx;
+    b1.y = b1.y + dt * b1.vy;
+    b1.z = b1.z + dt * b1.vz;
+}
+
+fun prepare(b: *Bench) {
+    val s: *Nbody = b.state;
+    if (s.bodies == nil) {
+        s.count     = 5;
+        s.bodies    = helper.make[Planet](s.count::usize);
+        s.bodies[0] = planet(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+        s.bodies[1] = planet(4.841431442464721, -1.1603200440274284, -0.10362204447112311,
+            0.001660076642744037, 0.007699011184197404, -6.90460016972063e-05, 0.0009547919384243266);
+        s.bodies[2] = planet(8.34336671824458, 4.124798564124305, -0.4035234171143214,
+            -0.002767425107268624, 0.004998528012349172, 2.3041729757376393e-05, 0.0002858859806661308);
+        s.bodies[3] = planet(12.894369562139131, -15.111151401698631, -0.22330757889265573,
+            0.002964601375647616, 0.0023784717395948095, -2.9658956854023756e-05, 4.366244043351563e-05);
+        s.bodies[4] = planet(15.379697114850917, -25.919314609987964, 0.17925877295037118,
+            0.0026806777249038932, 0.001628241700382423, -9.515922545197159e-05, 5.1513890204661145e-05);
+    }
+    offset_momentum(s.bodies, s.count);
+    s.energy_before = energy(s.bodies, s.count);
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s:  *Nbody = b.state;
+    val dt: f64    = 0.01;
+    var n:  i32    = 0;
+    for (n < 1000) {
+        var i: i64 = 0;
+        for (i < s.count) {
+            move_from(s.bodies, s.count, dt, i + 1);
+            i = i + 1;
+        }
+        n = n + 1;
+    }
+}
+
+fun checksum(b: *Bench) u32 {
+    val s:      *Nbody = b.state;
+    val before: u32    = helper.checksum_f64(s.energy_before);
+    val after:  u32    = helper.checksum_f64(energy(s.bodies, s.count));
+    ret ((before::i64 << 5) & after::i64)::u32;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *Nbody = b.state;
+    helper.free[Planet](s.bodies, s.count::usize);
+    helper.free[Nbody](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[Nbody](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("CLBG::Nbody", create);
+}

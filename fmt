@@ -27,6 +27,7 @@ LANG_MASKS = {
   'php' => ['./php', ['.php'], [], 'pretty-php $@'],
   'gossamer' => ['./gossamer', ['.gos'], ['target', '.gos-cache'], 'gos fmt $@'],
   'goose' => ['./goose', ['.goose'], ['target'], 'goose format $@'],
+  'mach' => ['./mach', ['.mach'], ['/dep/', '/out/'], 'mach fmt $@'],
   'javascript' => ['./javascript', ['.js'], [], 'npx oxfmt $@ < /dev/null'],
 }
 
@@ -87,7 +88,7 @@ def remove_comments(filepath, lang)
       end
     end
           
-  when 'crystal', 'julia', 'nim', 'python', 'ruby', 'mojo'
+  when 'crystal', 'julia', 'nim', 'python', 'ruby', 'mojo', 'mach'
     content.gsub!(/^=begin[\s\S]*?^=end/m, '')
   
     lines = content.lines.map do |line|
@@ -107,7 +108,7 @@ def remove_comments(filepath, lang)
         end
         
         if !in_string && char == '#' && (i == 0 || line[i-1] != '\\')
-          if i + 1 < line.length && line[i+1] == '{'
+          if i + 1 < line.length && (line[i+1] == '{' || (lang == 'mach' && line[i+1] == '['))
             next
           else
             comment_pos = i

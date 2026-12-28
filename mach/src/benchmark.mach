@@ -1,0 +1,155 @@
+use std.chrono.duration;
+use std.chrono.time;
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.print;
+use system_os: std.system.os;
+use std.system.panic.panic;
+use std.types.bool.bool;
+use std.types.bool.false;
+use std.types.bool.true;
+use std.types.char.char_to_lower;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_equals;
+use std.types.string.str_len;
+
+use arena.helper;
+
+pub def Create: fun(*Bench);
+
+pub rec Bench {
+    name:     str;
+    state:    ptr;
+    prepare:  fun(*Bench);
+    run:      fun(*Bench, i64);
+    checksum: fun(*Bench) u32;
+    warmup:   fun(*Bench);
+    run_all:  fun(*Bench);
+    cleanup:  fun(*Bench);
+    iters:    i64;
+}
+
+pub rec Entry {
+    name:   str;
+    create: Create;
+}
+
+var registry:       Vector[Entry];
+var registry_ready: u1 = 0;
+
+pub fun add(name: str, create: Create) {
+    if (registry_ready == 0) {
+        registry       = vector.init[Entry](?helper.alloc);
+        registry_ready = 1;
+    }
+    helper.push[Entry](?registry, Entry{name: name, create: create});
+}
+
+pub fun iterations(b: *Bench) i64 {
+    if (b.iters > 0) { ret b.iters; }
+    b.iters = helper.config_i64(b.name, "iterations");
+    ret b.iters;
+}
+
+pub fun default_warmup(b: *Bench) {
+    var n: i64 = helper.config_i64(b.name, "warmup_iterations");
+    if (n == 0) {
+        n = (iterations(b)::f64 * 0.2)::i64;
+        if (n < 1) { n = 1; }
+    }
+    var i: i64 = 0;
+    for (i < n) {
+        b.run(b, i);
+        i = i + 1;
+    }
+}
+
+pub fun default_run_all(b: *Bench) {
+    val n: i64 = iterations(b);
+    var i: i64 = 0;
+    for (i < n) {
+        b.run(b, i);
+        i = i + 1;
+    }
+}
+
+fun find(name: str) *Entry {
+    var i: usize = 0;
+    for (i < registry.len) {
+        if (str_equals(registry.data[i].name, name)) { ret ?registry.data[i]; }
+        i = i + 1;
+    }
+    ret nil;
+}
+
+fun contains_fold(hay: str, needle: str) bool {
+    val hn: usize = str_len(hay);
+    val nn: usize = str_len(needle);
+    if (nn > hn) { ret false; }
+    var i: usize = 0;
+    for (i + nn <= hn) {
+        var j: usize = 0;
+        for (j < nn && char_to_lower(hay[i + j]) == char_to_lower(needle[j])) { j = j + 1; }
+        if (j == nn) { ret true; }
+        i = i + 1;
+    }
+    ret false;
+}
+
+pub fun all(single: str) i64 {
+    var summary: f64   = 0.0;
+    var ok:      i64   = 0;
+    var fails:   i64   = 0;
+    var i:       usize = 0;
+    for (i < helper.order_count()) {
+        val name: str = helper.order_name(i);
+        i = i + 1;
+        if (single != nil && single[0] != 0 && !contains_fold(name, single)) { cnt; }
+        val entry: *Entry = find(name);
+        if (entry == nil) {
+            print.printlnf("Warning: Benchmark '{}' defined in config but not found in code", name);
+            cnt;
+        }
+        print.printf("{}: ", name);
+
+        var b: Bench = Bench{name: name};
+        entry.create(?b);
+
+        helper.reset();
+        if (b.prepare != nil) { b.prepare(?b); }
+        if (b.warmup != nil)  { b.warmup(?b); }
+        or                    { default_warmup(?b); }
+
+        helper.reset();
+        val t0: time.InstantClock = time.instant();
+        if (sel t0.err)       { panic("benchmark: no monotonic clock\n"); }
+        if (b.run_all != nil) { b.run_all(?b); }
+        or                    { default_run_all(?b); }
+        val took: time.Elapsed = time.elapsed(t0.ok);
+        if (sel took.err) { panic("benchmark: no monotonic clock\n"); }
+        val secs: f64 = took.ok::f64 * 1e-9;
+        summary = summary + secs;
+
+        val actual:   u32 = b.checksum(?b);
+        val expected: u32 = helper.config_i64(name, "checksum")::u32;
+        if (actual == expected) {
+            print.print("OK ");
+            ok = ok + 1;
+        }
+        or {
+            print.printf("ERR[actual={}, expected={}] ", actual, expected);
+            fails = fails + 1;
+        }
+        var buf: helper.FixedBuf;
+        print.printlnf("in {}s", helper.fixed(?buf, secs, 3));
+
+        if (b.cleanup != nil) { b.cleanup(?b); }
+        system_os.sleep(duration.MILLISECOND);
+    }
+    if (ok + fails > 0) {
+        var buf: helper.FixedBuf;
+        print.printlnf("Summary: {}s, {}, {}, {}", helper.fixed(?buf, summary, 4), ok + fails, ok, fails);
+    }
+    ret fails;
+}

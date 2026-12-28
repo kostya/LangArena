@@ -1,0 +1,150 @@
+use std.collections.sort;
+use std.memory;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Sort {
+    size:   i64;
+    data:   *i32;
+    sorted: *i32;
+    result: u32;
+    by:     fun(*i32, i64);
+}
+
+fun prepare(b: *Bench) {
+    val s: *Sort = b.state;
+    s.size = helper.config_i64(b.name, "size");
+    if (s.size <= 0) { s.size = 100000; }
+    s.data = helper.make[i32](s.size::usize);
+    var i: i64 = 0;
+    for (i < s.size) {
+        s.data[i] = helper.next_int(1000000):~i32;
+        i         = i + 1;
+    }
+    s.result = 0;
+}
+
+fun quick_sort(arr: *i32, low: i64, high: i64) {
+    if (low >= high) { ret; }
+    val pivot: i32 = arr[(low + high) / 2];
+    var i:     i64 = low;
+    var j:     i64 = high;
+    for (i <= j) {
+        for (arr[i] < pivot) { i = i + 1; }
+        for (arr[j] > pivot) { j = j - 1; }
+        if (i <= j) {
+            val temp: i32 = arr[i];
+            arr[i] = arr[j];
+            arr[j] = temp;
+            i      = i + 1;
+            j      = j - 1;
+        }
+    }
+    quick_sort(arr, low, j);
+    quick_sort(arr, i, high);
+}
+
+fun quick(arr: *i32, size: i64) {
+    quick_sort(arr, 0, size - 1);
+}
+
+fun merge(arr: *i32, temp: *i32, left: i64, mid: i64, right: i64) {
+    var t: i64 = left;
+    for (t <= right) {
+        temp[t] = arr[t];
+        t       = t + 1;
+    }
+    var i: i64 = left;
+    var j: i64 = mid + 1;
+    var k: i64 = left;
+    for (i <= mid && j <= right) {
+        if (temp[i] <= temp[j]) {
+            arr[k] = temp[i];
+            i      = i + 1;
+        }
+        or {
+            arr[k] = temp[j];
+            j      = j + 1;
+        }
+        k = k + 1;
+    }
+    for (i <= mid) {
+        arr[k] = temp[i];
+        i      = i + 1;
+        k      = k + 1;
+    }
+}
+
+fun merge_sort(arr: *i32, temp: *i32, left: i64, right: i64) {
+    if (left >= right) { ret; }
+    val mid: i64 = (left + right) / 2;
+    merge_sort(arr, temp, left, mid);
+    merge_sort(arr, temp, mid + 1, right);
+    merge(arr, temp, left, mid, right);
+}
+
+fun merge_whole(arr: *i32, size: i64) {
+    val temp: *i32 = helper.make[i32](size::usize);
+    merge_sort(arr, temp, 0, size - 1);
+    helper.free[i32](temp, size::usize);
+}
+
+fun library(arr: *i32, size: i64) {
+    sort.sort[i32](arr, size::usize);
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *Sort = b.state;
+    val n: usize = s.size::usize;
+    helper.free[i32](s.sorted, n);
+    s.sorted = helper.make[i32](n);
+    memory.copy[i32](s.sorted, s.data, n);
+    s.by(s.sorted, s.size);
+
+    val i1: u32 = helper.next_int(s.size::u32);
+    val i2: u32 = helper.next_int(s.size::u32);
+    s.result = s.result + s.data[i1]:~u32 + s.sorted[i2]:~u32;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *Sort = b.state;
+    ret s.result;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *Sort = b.state;
+    helper.free[i32](s.data, s.size::usize);
+    helper.free[i32](s.sorted, s.size::usize);
+    helper.free[Sort](s, 1);
+}
+
+fun make(b: *Bench, by: fun(*i32, i64)) {
+    val s: *Sort = helper.zmake[Sort](1);
+    s.by       = by;
+    b.state    = s;
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+fun quick_create(b: *Bench) {
+    make(b, quick);
+}
+
+fun merge_create(b: *Bench) {
+    make(b, merge_whole);
+}
+
+fun self_create(b: *Bench) {
+    make(b, library);
+}
+
+pub fun register() {
+    benchmark.add("Sort::Quick", quick_create);
+    benchmark.add("Sort::Merge", merge_create);
+    benchmark.add("Sort::Self", self_create);
+}

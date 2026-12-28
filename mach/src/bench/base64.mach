@@ -1,0 +1,136 @@
+use std.format;
+use std.io.writer;
+use std.memory;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+
+use b64: encoding.base64;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Base64 {
+    src:     *u8;
+    src_cap: usize;
+    src_len: usize;
+    dst:     *u8;
+    dst_cap: usize;
+    dst_len: usize;
+    result:  u32;
+}
+
+fun input_size(b: *Bench) usize {
+    var n: i64 = helper.config_i64(b.name, "size");
+    if (n <= 0) { n = 100; }
+    ret n::usize;
+}
+
+fun preview(out: *[8]u8, p: *u8, len: usize) str {
+    var n: usize = len;
+    if (len > 4) { n = 4; }
+    var i: usize = 0;
+    for (i < n) {
+        out[0][i] = p[i];
+        i         = i + 1;
+    }
+    if (len > 4) {
+        out[0][4] = '.';
+        out[0][5] = '.';
+        out[0][6] = '.';
+        n         = 7;
+    }
+    out[0][n] = 0;
+    ret ?out[0][0];
+}
+
+fun summary(verb: str, from: *u8, from_len: usize, to: *u8, to_len: usize, total: u32) u32 {
+    var a:    [8]u8;
+    var c:    [8]u8;
+    var line: [256]u8;
+    var mem:  writer.Memory;
+    var w:    writer.Writer                  = writer.memory(?mem, ?line[0], 255);
+    val done: res[usize, format.FormatError] = format.format(?w, "{} {} to {}: {}", verb, preview(?a, from, from_len), preview(?c, to, to_len), total);
+    ret helper.checksum_string(writer.memory_text(?mem));
+}
+
+fun encode_run(b: *Bench, iteration: i64) {
+    val s: *Base64 = b.state;
+    helper.free[u8](s.dst, s.dst_cap);
+    s.dst_cap = b64.encoded_len(s.src_len);
+    s.dst     = helper.make[u8](s.dst_cap);
+    s.dst_len = b64.encode(s.src, s.src_len, s.dst, s.dst_cap);
+    s.result  = s.result + s.dst_len::u32;
+}
+
+fun encode_prepare(b: *Bench) {
+    val s: *Base64 = b.state;
+    s.src_len = input_size(b);
+    s.src_cap = s.src_len + 1;
+    s.src     = helper.make[u8](s.src_cap);
+    memory.fill[u8](s.src, 'a', s.src_len);
+    s.src[s.src_len] = 0;
+    encode_run(b, 0);
+    s.result = 0;
+}
+
+fun encode_checksum(b: *Bench) u32 {
+    val s: *Base64 = b.state;
+    ret summary("encode", s.src, s.src_len, s.dst, s.dst_len, s.result);
+}
+
+fun decode_run(b: *Bench, iteration: i64) {
+    val s: *Base64 = b.state;
+    helper.free[u8](s.dst, s.dst_cap);
+    s.dst_cap = b64.decoded_len(s.src_len);
+    s.dst     = helper.make[u8](s.dst_cap);
+    s.dst_len = b64.decode(s.src, s.src_len, s.dst, s.dst_cap);
+    s.result  = s.result + s.dst_len::u32;
+}
+
+fun decode_prepare(b: *Bench) {
+    val s:     *Base64 = b.state;
+    val n:     usize   = input_size(b);
+    val plain: *u8     = helper.make[u8](n);
+    memory.fill[u8](plain, 'a', n);
+    s.src_cap = b64.encoded_len(n);
+    s.src     = helper.make[u8](s.src_cap);
+    s.src_len = b64.encode(plain, n, s.src, s.src_cap);
+    helper.free[u8](plain, n);
+    decode_run(b, 0);
+    s.result = 0;
+}
+
+fun decode_checksum(b: *Bench) u32 {
+    val s: *Base64 = b.state;
+    ret summary("decode", s.src, s.src_len, s.dst, s.dst_len, s.result);
+}
+
+fun cleanup(b: *Bench) {
+    val s: *Base64 = b.state;
+    helper.free[u8](s.src, s.src_cap);
+    helper.free[u8](s.dst, s.dst_cap);
+    helper.free[Base64](s, 1);
+}
+
+fun encode_create(b: *Bench) {
+    b.state    = helper.zmake[Base64](1);
+    b.prepare  = encode_prepare;
+    b.run      = encode_run;
+    b.checksum = encode_checksum;
+    b.cleanup  = cleanup;
+}
+
+fun decode_create(b: *Bench) {
+    b.state    = helper.zmake[Base64](1);
+    b.prepare  = decode_prepare;
+    b.run      = decode_run;
+    b.checksum = decode_checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Base64::Encode", encode_create);
+    benchmark.add("Base64::Decode", decode_create);
+}

@@ -1,0 +1,164 @@
+use A: std.allocator;
+use std.collections.ordered_map;
+use std.collections.ordered_map.OrderedMap;
+use std.collections.slice.Slice;
+use std.memory;
+use std.system.panic.panic;
+use std.text.string.str_dup;
+use std.text.string.str_free;
+use std.types.bool.bool;
+use std.types.error.err;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Words {
+    words:     i64;
+    word_len:  i64;
+    text:      *u8;
+    text_size: usize;
+    text_cap:  usize;
+    checksum:  u32;
+}
+
+val CHARS: str = "abcdefghijklmnopqrstuvwxyz";
+
+fun dup(s: str) str {
+    val got: res[str, A.Error] = str_dup(?helper.alloc, s);
+    if (sel got.err) { panic("words: out of memory\n"); }
+    ret got.ok;
+}
+
+fun prepare(b: *Bench) {
+    val s: *Words = b.state;
+    s.words    = helper.config_i64(b.name, "words");
+    s.word_len = helper.config_i64(b.name, "word_len");
+
+    val words: *str  = helper.make[str](s.words::usize);
+    var total: usize = 0;
+    var i:     i32   = 0;
+    for (i < s.words::i32) {
+        var len: i32 = helper.next_int(s.word_len::u32):~i32;
+        len = len + (helper.next_int(3) + 3):~i32;
+        val word: *u8 = helper.make[u8]((len + 1)::usize);
+        var j:    i32 = 0;
+        for (j < len) {
+            word[j] = CHARS[helper.next_int(26)];
+            j       = j + 1;
+        }
+        word[len] = 0;
+        words[i]  = word;
+        total     = total + (len + 1)::usize;
+        i         = i + 1;
+    }
+
+    s.text_cap = total + 1;
+    val buffer: *u8   = helper.make[u8](s.text_cap);
+    var pos:    usize = 0;
+    i = 0;
+    for (i < s.words::i32) {
+        val n: usize = str_len(words[i]);
+        memory.copy[u8](?buffer[pos], words[i], n);
+        pos = pos + n;
+        if (i::i64 < s.words - 1) {
+            buffer[pos] = ' ';
+            pos         = pos + 1;
+        }
+        helper.free[u8](words[i], n + 1);
+        i = i + 1;
+    }
+    buffer[pos] = 0;
+    helper.free[str](words, s.words::usize);
+    s.text      = buffer;
+    s.text_size = pos;
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *Words = b.state;
+
+    var frequencies: OrderedMap[str, i32] = ordered_map.init[str, i32](?helper.alloc);
+
+    val text: *u8 = helper.make[u8](s.text_size + 1);
+    memory.copy[u8](text, s.text, s.text_size + 1);
+    var p: usize = 0;
+    for (text[p] != 0) {
+        if (text[p] == ' ') {
+            p = p + 1;
+            cnt;
+        }
+        var word: str = ?text[p];
+        for (text[p] != 0 && text[p] != ' ') { p = p + 1; }
+        if (text[p] == ' ') {
+            text[p] = 0;
+            p       = p + 1;
+        }
+        val found: opt[*i32] = ordered_map.get[str, i32](?frequencies, ?word);
+        if (sel found.some) {
+            val count: *i32 = found.some;
+            @count = @count + 1;
+        }
+        or {
+            val put: res[bool, A.Error] = ordered_map.insert[str, i32](?frequencies, dup(word), 1);
+            if (sel put.err) { panic("words: out of memory\n"); }
+        }
+    }
+    helper.free[u8](text, s.text_size + 1);
+
+    val entries:   Slice[ordered_map.Entry[str, i32]] = ordered_map.items[str, i32](?frequencies);
+    var max_word:  [256]u8;
+    var max_count: i32                                = 0;
+    var i:         usize                              = 0;
+    for (i < entries.size) {
+        val e: *ordered_map.Entry[str, i32] = ?entries.data[i];
+        if (e.value > max_count) {
+            max_count = e.value;
+            var k: usize = 0;
+            for (k < 255 && e.key[k] != 0) {
+                max_word[k] = e.key[k];
+                k           = k + 1;
+            }
+            max_word[k] = 0;
+        }
+        i = i + 1;
+    }
+
+    val freq_size:     i32 = entries.size::i32;
+    val word_checksum: u32 = helper.checksum_string(?max_word[0]);
+    s.checksum = s.checksum + max_count:~u32 + word_checksum + freq_size:~u32;
+
+    i = 0;
+    for (i < entries.size) {
+        val gone: err[A.Error] = str_free(?helper.alloc, entries.data[i].key);
+        i = i + 1;
+    }
+    val freed: err[A.Error] = ordered_map.dnit[str, i32](?frequencies);
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *Words = b.state;
+    ret s.checksum;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *Words = b.state;
+    helper.free[u8](s.text, s.text_cap);
+    helper.free[Words](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[Words](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Etc::Words", create);
+}

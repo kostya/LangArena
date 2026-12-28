@@ -1,0 +1,80 @@
+use std.math.float;
+use std.memory;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Sieve {
+    limit:    i64;
+    checksum: u32;
+}
+
+fun generate(limit: i64) i32 {
+    if (limit < 2) { ret 0; }
+    val n:      usize = (limit + 1)::usize;
+    val primes: *u8   = helper.make[u8](n);
+    memory.fill[u8](primes, 1, n);
+    primes[0] = 0;
+    primes[1] = 0;
+
+    val sqrt_limit: i32 = float.sqrt_f64(limit::f64)::i32;
+    var p:          i32 = 2;
+    for (p <= sqrt_limit) {
+        if (primes[p] == 1) {
+            var multiple: i32 = p * p;
+            for (multiple <= limit) {
+                primes[multiple] = 0;
+                multiple         = multiple + p;
+            }
+        }
+        p = p + 1;
+    }
+
+    var last_prime:   i32 = 2;
+    var count_primes: i32 = 1;
+    var k:            i32 = 3;
+    for (k <= limit) {
+        if (primes[k] == 1) {
+            last_prime   = k;
+            count_primes = count_primes + 1;
+        }
+        k = k + 2;
+    }
+    helper.free[u8](primes, n);
+    ret last_prime + count_primes;
+}
+
+fun prepare(b: *Bench) {
+    val s: *Sieve = b.state;
+    s.limit = helper.config_i64(b.name, "limit");
+    if (s.limit <= 0) { s.limit = 1000000; }
+    s.checksum = 0;
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *Sieve = b.state;
+    s.checksum = s.checksum + generate(s.limit)::u32;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *Sieve = b.state;
+    ret s.checksum;
+}
+
+fun cleanup(b: *Bench) {
+    helper.free[Sieve](b.state, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[Sieve](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Etc::Sieve", create);
+}

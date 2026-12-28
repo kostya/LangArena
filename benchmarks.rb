@@ -76,6 +76,7 @@ LANG_MASKS = {
   'mojo' => ['./mojo', ['.mojo'], ['.pixi', 'target']],
   'gossamer' => ['./gossamer', ['.gos'], ['target', '.gos-cache']],
   'goose' => ['./goose', ['.goose'], ['target']],
+  'mach' => ['./mach', ['.mach'], ['/dep/', '/out/']],
   'javascript' => ['./javascript', ['.js'], []],
 }
 
@@ -1048,6 +1049,32 @@ RUNS = [
     container: "gossamer",
     group: :prod,
     deps_cmd: "true",
+  ),
+
+  # ======================================= mach ======================================================
+
+  Run.new(
+    name: "mach",
+    build_cmd: "mach build . -p release -o out/release/benchmark",
+    binary_name: "./out/release/benchmark",
+    run_cmd: "./out/release/benchmark",
+    version_cmd: "echo \"mach $(mach --version)\"",
+    dir: "/src/mach",
+    container: "mach",
+    group: :prod,
+    deps_cmd: "mach dep pull .",
+  ),
+
+  Run.new(
+    name: "mach/Unchecked",
+    build_cmd: "mach build . -p unchecked -o out/unchecked/benchmark",
+    binary_name: "./out/unchecked/benchmark",
+    run_cmd: "./out/unchecked/benchmark",
+    version_cmd: "echo \"mach $(mach --version)\"",
+    dir: "/src/mach",
+    container: "mach",
+    group: :hack,
+    deps_cmd: "mach dep pull .",
   ),
 
   # ======================================= V ======================================================

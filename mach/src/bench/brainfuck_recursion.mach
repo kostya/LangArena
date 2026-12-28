@@ -1,0 +1,199 @@
+use A: std.allocator;
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.memory;
+use std.system.panic.panic;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val OP_INC:   u8 = 0;
+val OP_DEC:   u8 = 1;
+val OP_RIGHT: u8 = 2;
+val OP_LEFT:  u8 = 3;
+val OP_PRINT: u8 = 4;
+val OP_LOOP:  u8 = 5;
+
+rec Op {
+    kind: u8;
+    body: Vector[Op];
+}
+
+rec Tape {
+    cells: Vector[u8];
+    pos:   usize;
+}
+
+val TAPE: usize = 30000;
+
+fun tape_init(t: *Tape) {
+    t.cells = vector.init[u8](?helper.alloc);
+    t.pos   = 0;
+    val grown: res[usize, A.Error] = vector.reserve[u8](?t.cells, TAPE);
+    if (sel grown.err) { panic("brainfuck: out of memory\n"); }
+    memory.fill[u8](t.cells.data, 0, TAPE);
+    vector.commit[u8](?t.cells, TAPE);
+}
+
+fun tape_free(t: *Tape) {
+    vector.dnit[u8](?t.cells);
+}
+
+fun tape_get(t: *Tape) u8 {
+    ret t.cells.data[t.pos];
+}
+
+fun tape_inc(t: *Tape) {
+    t.cells.data[t.pos] = t.cells.data[t.pos] + 1;
+}
+
+fun tape_dec(t: *Tape) {
+    t.cells.data[t.pos] = t.cells.data[t.pos] - 1;
+}
+
+fun tape_right(t: *Tape) {
+    t.pos = t.pos + 1;
+    if (t.pos >= t.cells.len) { helper.push[u8](?t.cells, 0); }
+}
+
+fun tape_left(t: *Tape) {
+    if (t.pos > 0) { t.pos = t.pos - 1; }
+}
+
+fun op(kind: u8) Op {
+    ret Op{kind: kind, body: vector.init[Op](?helper.alloc)};
+}
+
+fun parse_ops(code: str, at: *usize) Vector[Op] {
+    var ops: Vector[Op] = vector.init[Op](?helper.alloc);
+    for (code[@at] != 0) {
+        val c: u8 = code[@at];
+        if (c == '+') {
+            helper.push[Op](?ops, op(OP_INC));
+        }
+        or (c == '-') {
+            helper.push[Op](?ops, op(OP_DEC));
+        }
+        or (c == '>') {
+            helper.push[Op](?ops, op(OP_RIGHT));
+        }
+        or (c == '<') {
+            helper.push[Op](?ops, op(OP_LEFT));
+        }
+        or (c == '.') {
+            helper.push[Op](?ops, op(OP_PRINT));
+        }
+        or (c == '[') {
+            @at = @at + 1;
+            var loop: Op = op(OP_LOOP);
+            loop.body = parse_ops(code, at);
+            helper.push[Op](?ops, loop);
+            cnt;
+        }
+        or (c == ']') {
+            @at = @at + 1;
+            ret ops;
+        }
+        @at = @at + 1;
+    }
+    ret ops;
+}
+
+fun free_ops(ops: *Vector[Op]) {
+    var i: usize = 0;
+    for (i < ops.len) {
+        free_ops(?ops.data[i].body);
+        i = i + 1;
+    }
+    vector.dnit[Op](ops);
+}
+
+fun run_ops(ops: *Vector[Op], tape: *Tape, result: *u32) {
+    var i: usize = 0;
+    for (i < ops.len) {
+        val o: *Op = ?ops.data[i];
+        val k: u8  = o.kind;
+        if (k == OP_INC)   { tape_inc(tape); }
+        or (k == OP_DEC)   { tape_dec(tape); }
+        or (k == OP_RIGHT) { tape_right(tape); }
+        or (k == OP_LEFT)  { tape_left(tape); }
+        or (k == OP_PRINT) { @result = (@result << 2) + tape_get(tape)::u32; }
+        or (k == OP_LOOP) {
+            for (tape_get(tape) != 0) { run_ops(?o.body, tape, result); }
+        }
+        i = i + 1;
+    }
+}
+
+fun run_program(code: str) u32 {
+    if (code == nil || code[0] == 0) { ret 0; }
+    var at:     usize      = 0;
+    var ops:    Vector[Op] = parse_ops(code, ?at);
+    val tape:   *Tape      = helper.make[Tape](1);
+    var result: u32        = 0;
+    tape_init(tape);
+    run_ops(?ops, tape, ?result);
+    tape_free(tape);
+    helper.free[Tape](tape, 1);
+    free_ops(?ops);
+    ret result;
+}
+
+rec BfRecursion {
+    program: str;
+    warmup:  str;
+    result:  u32;
+}
+
+fun prepare(b: *Bench) {
+    val s: *BfRecursion = b.state;
+    s.program = helper.config_s(b.name, "program");
+    s.warmup  = helper.config_s(b.name, "warmup_program");
+    s.result  = 0;
+}
+
+fun warmup(b: *Bench) {
+    val s: *BfRecursion = b.state;
+    var n: i64          = helper.config_i64(b.name, "warmup_iterations");
+    if (n == 0) {
+        n = (benchmark.iterations(b)::f64 * 0.2)::i64;
+        if (n < 1) { n = 1; }
+    }
+    var i: i64 = 0;
+    for (i < n) {
+        run_program(s.warmup);
+        i = i + 1;
+    }
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *BfRecursion = b.state;
+    if (iteration == 0) { s.result = 0; }
+    s.result = s.result + run_program(s.program);
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *BfRecursion = b.state;
+    ret s.result;
+}
+
+fun cleanup(b: *Bench) {
+    helper.free[BfRecursion](b.state, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[BfRecursion](1);
+    b.prepare  = prepare;
+    b.warmup   = warmup;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Brainfuck::Recursion", create);
+}

@@ -1,0 +1,218 @@
+use A: std.allocator;
+use std.collections.map;
+use std.collections.map.Map;
+use std.system.panic.panic;
+use std.types.bool.bool;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Distance {
+    s1:     *str;
+    s2:     *str;
+    n:      usize;
+    result: u32;
+}
+
+fun random_string(len: i32) str {
+    val s: *u8 = helper.make[u8]((len + 1)::usize);
+    var j: i32 = 0;
+    for (j < len) {
+        s[j] = 'a' + helper.next_int(10)::u8;
+        j    = j + 1;
+    }
+    s[len] = 0;
+    ret s;
+}
+
+fun prepare(b: *Bench) {
+    val d:     *Distance = b.state;
+    val count: i64       = helper.config_i64(b.name, "count");
+    val size:  i64       = helper.config_i64(b.name, "size");
+    d.n  = count::usize;
+    d.s1 = helper.make[str](d.n);
+    d.s2 = helper.make[str](d.n);
+    var i: usize = 0;
+    for (i < d.n) {
+        val len1: i32 = (helper.next_int(size::u32) + 4):~i32;
+        val len2: i32 = (helper.next_int(size::u32) + 4):~i32;
+        d.s1[i] = random_string(len1);
+        d.s2[i] = random_string(len2);
+        i       = i + 1;
+    }
+    d.result = 0;
+}
+
+fun jaro(s1: str, s2: str) f64 {
+    val len1: usize = str_len(s1);
+    val len2: usize = str_len(s2);
+    if (len1 == 0 || len2 == 0) { ret 0.0; }
+
+    var longer: usize = len2;
+    if (len1 > len2) { longer = len1; }
+    var match_dist: i64 = (longer / 2):~i64 - 1;
+    if (match_dist < 0) { match_dist = 0; }
+    val dist: usize = match_dist:~usize;
+
+    val s1_matches: *bool = helper.zmake[bool](len1);
+    val s2_matches: *bool = helper.zmake[bool](len2);
+
+    var matches: i32   = 0;
+    var i:       usize = 0;
+    for (i < len1) {
+        var start: usize = 0;
+        if (i > dist) { start = i - dist; }
+        var end: usize = i + dist;
+        if (len2 - 1 < i + dist) { end = len2 - 1; }
+        var j: usize = start;
+        for (j <= end) {
+            if (!s2_matches[j] && s1[i] == s2[j]) {
+                s1_matches[i] = 1;
+                s2_matches[j] = 1;
+                matches       = matches + 1;
+                brk;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+
+    var result: f64 = 0.0;
+    if (matches > 0) {
+        var transpositions: i32   = 0;
+        var k:              usize = 0;
+        i = 0;
+        for (i < len1) {
+            if (s1_matches[i]) {
+                for (k < len2 && !s2_matches[k]) { k = k + 1; }
+                if (k < len2) {
+                    if (s1[i] != s2[k]) { transpositions = transpositions + 1; }
+                    k = k + 1;
+                }
+            }
+            i = i + 1;
+        }
+        transpositions = transpositions / 2;
+
+        val m: f64 = matches::f64;
+        result = (m / len1::f64 + m / len2::f64 + (m - transpositions::f64) / m) / 3.0;
+    }
+
+    helper.free[bool](s1_matches, len1);
+    helper.free[bool](s2_matches, len2);
+    ret result;
+}
+
+fun jaro_run(b: *Bench, iteration: i64) {
+    val d: *Distance = b.state;
+    var i: usize     = 0;
+    for (i < d.n) {
+        val v: f64 = jaro(d.s1[i], d.s2[i]);
+        d.result = d.result + (v * 1000.0)::u32;
+        i        = i + 1;
+    }
+}
+
+fun gram_at(s: str, i: usize) u32 {
+    ret (s[i]::u32 << 24) | (s[i + 1]::u32 << 16) | (s[i + 2]::u32 << 8) | s[i + 3]::u32;
+}
+
+fun bump(grams: *Map[u32, i32], gram: u32) i32 {
+    var key: u32       = gram;
+    val got: opt[*i32] = map.get[u32, i32](grams, ?key);
+    if (sel got.some) {
+        val c: *i32 = got.some;
+        @c = @c + 1;
+        ret @c;
+    }
+    val put: res[bool, A.Error] = map.insert[u32, i32](grams, gram, 1);
+    if (sel put.err) { panic("distance: out of memory\n"); }
+    ret 1;
+}
+
+fun ngram(s1: str, s2: str) f64 {
+    val len1: usize = str_len(s1);
+    val len2: usize = str_len(s2);
+    if (len1 < 4 || len2 < 4) { ret 0.0; }
+
+    var grams1: Map[u32, i32] = map.init[u32, i32](?helper.alloc);
+    var i:      usize         = 0;
+    for (i <= len1 - 4) {
+        bump(?grams1, gram_at(s1, i));
+        i = i + 1;
+    }
+
+    var grams2:       Map[u32, i32] = map.init[u32, i32](?helper.alloc);
+    var intersection: i32           = 0;
+    i = 0;
+    for (i <= len2 - 4) {
+        var gram:  u32       = gram_at(s2, i);
+        val count: i32       = bump(?grams2, gram);
+        val g1:    opt[*i32] = map.get[u32, i32](?grams1, ?gram);
+        if (sel g1.some && count <= @g1.some) {
+            intersection = intersection + 1;
+        }
+        i = i + 1;
+    }
+
+    val total: i32 = (map.length[u32, i32](?grams1) + map.length[u32, i32](?grams2))::i32;
+    map.dnit[u32, i32](?grams1);
+    map.dnit[u32, i32](?grams2);
+    if (total > 0) { ret intersection::f64 / total::f64; }
+    ret 0.0;
+}
+
+fun ngram_run(b: *Bench, iteration: i64) {
+    val d: *Distance = b.state;
+    var i: usize     = 0;
+    for (i < d.n) {
+        val v: f64 = ngram(d.s1[i], d.s2[i]);
+        d.result = d.result + (v * 1000.0)::u32;
+        i        = i + 1;
+    }
+}
+
+fun checksum(b: *Bench) u32 {
+    val d: *Distance = b.state;
+    ret d.result;
+}
+
+fun cleanup(b: *Bench) {
+    val d: *Distance = b.state;
+    var i: usize     = 0;
+    for (i < d.n) {
+        helper.free[u8](d.s1[i], str_len(d.s1[i]) + 1);
+        helper.free[u8](d.s2[i], str_len(d.s2[i]) + 1);
+        i = i + 1;
+    }
+    helper.free[str](d.s1, d.n);
+    helper.free[str](d.s2, d.n);
+    helper.free[Distance](d, 1);
+}
+
+fun make(b: *Bench, run: fun(*Bench, i64)) {
+    b.state    = helper.zmake[Distance](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+fun jaro_create(b: *Bench) {
+    make(b, jaro_run);
+}
+
+fun ngram_create(b: *Bench) {
+    make(b, ngram_run);
+}
+
+pub fun register() {
+    benchmark.add("Distance::Jaro", jaro_create);
+    benchmark.add("Distance::NGram", ngram_create);
+}
