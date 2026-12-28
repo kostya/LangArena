@@ -1,0 +1,324 @@
+use A: std.allocator;
+use std.format;
+use std.io.writer;
+use std.math.float;
+use std.system.panic.panic;
+use std.types.error.err;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+use std.types.string.str_starts_with;
+
+use json.error.JsonError;
+use json_parse: json.parse;
+use json.value;
+use json.value.Value;
+use json_write: json.write;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val NAME_CAP: usize = 64;
+
+rec Coord {
+    x:         f64;
+    y:         f64;
+    z:         f64;
+    name:      [64]u8;
+    opts_val:  i32;
+    opts_bool: u8;
+}
+
+rec Generate {
+    coords: *Coord;
+    n:      i64;
+    out:    writer.Memory;
+    result: u32;
+}
+
+fun round(v: f64) f64 {
+    val t: f64 = float.trunc_f64(v);
+    if (float.abs_f64(v - t) >= 0.5) { ret t + float.copysign_f64(1.0, v); }
+    ret t;
+}
+
+fun round_to_8_digits(v: f64) f64 {
+    ret round(v * 1e8) / 1e8;
+}
+
+fun generate_prepare(b: *Bench) {
+    val s: *Generate = b.state;
+    helper.free[Coord](s.coords, s.n::usize);
+    writer.memory_dnit(?s.out);
+    s.coords = helper.make[Coord](s.n::usize);
+    var i: i64 = 0;
+    for (i < s.n) {
+        val c: *Coord = ?s.coords[i];
+        c.x = round_to_8_digits(helper.next_float(1.0));
+        c.y = round_to_8_digits(helper.next_float(1.0));
+        c.z = round_to_8_digits(helper.next_float(1.0));
+
+        var buf: helper.FixedBuf;
+        val f:   str           = helper.fixed(?buf, helper.next_float(1.0), 7);
+        var mem: writer.Memory;
+        var w:   writer.Writer = writer.memory(?mem, ?c.name[0], NAME_CAP);
+        format_name(?w, f, helper.next_int(10000));
+        c.opts_val  = 1;
+        c.opts_bool = 1;
+        i           = i + 1;
+    }
+    s.result = 0;
+}
+
+fun format_name(w: *writer.Writer, f: str, n: u32) {
+    val done: res[usize, format.FormatError] = format.format(w, "{} {}", f, n);
+}
+
+fun append(doc: *value.Document, v: *Value, key: str, child: Value) {
+    var done: err[A.Error];
+    if (value.value_is_object(v)) { done = value.object_append(doc, v, key, str_len(key), child); }
+    or                            { done = value.array_append(doc, v, child); }
+    if (sel done.err)             { panic("json: out of memory\n"); }
+}
+
+fun text_value(s: str) Value {
+    ret value.make_string(s, str_len(s));
+}
+
+fun generate_run(b: *Bench, iteration: i64) {
+    val s: *Generate = b.state;
+    writer.memory_dnit(?s.out);
+
+    var doc: value.Document;
+    value.document_init(?doc, ?helper.alloc);
+    val root: *Value = value.document_root(?doc);
+    @root = value.object_init();
+    var coordinates: Value = value.array_init();
+    var i:           i64   = 0;
+    for (i < s.n) {
+        val c:     *Coord = ?s.coords[i];
+        var coord: Value  = value.object_init();
+        append(?doc, ?coord, "x", value.make_float(c.x));
+        append(?doc, ?coord, "y", value.make_float(c.y));
+        append(?doc, ?coord, "z", value.make_float(c.z));
+        append(?doc, ?coord, "name", text_value(?c.name[0]));
+        var opts: Value = value.object_init();
+        var arr:  Value = value.array_init();
+        append(?doc, ?arr, nil, value.make_number(c.opts_val::i64));
+        append(?doc, ?arr, nil, value.make_bool(c.opts_bool::u1));
+        append(?doc, ?opts, "1", arr);
+        append(?doc, ?coord, "opts", opts);
+        append(?doc, ?coordinates, nil, coord);
+        i = i + 1;
+    }
+    append(?doc, root, "coordinates", coordinates);
+    append(?doc, root, "info", text_value("some info"));
+
+    var w: writer.Writer = writer.memory_growing(?s.out, ?helper.alloc);
+    json_write.write_value(?w, root);
+    val text: str = writer.memory_text(?s.out);
+    if (str_len(text) >= 15 && str_starts_with(text, "{\"coordinates\":")) {
+        s.result = s.result + 1;
+    }
+    value.dnit(?doc);
+}
+
+fun generate_checksum(b: *Bench) u32 {
+    val s: *Generate = b.state;
+    ret s.result;
+}
+
+fun generate_free(s: *Generate) {
+    helper.free[Coord](s.coords, s.n::usize);
+    writer.memory_dnit(?s.out);
+    helper.free[Generate](s, 1);
+}
+
+fun generate_cleanup(b: *Bench) {
+    generate_free(b.state);
+}
+
+fun generate_create(b: *Bench) {
+    val s: *Generate = helper.zmake[Generate](1);
+    s.n        = helper.config_i64(b.name, "coords");
+    b.state    = s;
+    b.prepare  = generate_prepare;
+    b.run      = generate_run;
+    b.checksum = generate_checksum;
+    b.cleanup  = generate_cleanup;
+}
+
+rec Parse {
+    text:     *u8;
+    text_cap: usize;
+    result:   u32;
+    coords:   i64;
+}
+
+fun generate_for_parsing(p: *Parse) {
+    var g: Bench = Bench{name: "Json::Generate"};
+    generate_create(?g);
+    val s: *Generate = g.state;
+    s.n = p.coords;
+    generate_prepare(?g);
+    generate_run(?g, 0);
+    val n: usize = s.out.len;
+    p.text_cap = n + 1;
+    p.text     = helper.make[u8](p.text_cap);
+    var i: usize = 0;
+    for (i < n) {
+        p.text[i] = s.out.buf[i];
+        i         = i + 1;
+    }
+    p.text[n] = 0;
+    generate_free(s);
+}
+
+fun coordinates_of(doc: *value.Document) opt[*Value] {
+    val found: opt[*Value] = value.value_find(value.document_root(doc), "coordinates", 11);
+    if (sel found.none)                    { ret found; }
+    if (!value.value_is_array(found.some)) { ret opt[*Value].none{}; }
+    ret found;
+}
+
+fun add_averages(p: *Parse, x_sum: f64, y_sum: f64, z_sum: f64, len: usize) {
+    if (len == 0) { ret; }
+    val x_avg: f64 = x_sum / len::f64;
+    val y_avg: f64 = y_sum / len::f64;
+    val z_avg: f64 = z_sum / len::f64;
+    p.result = p.result + helper.checksum_f64(x_avg) + helper.checksum_f64(y_avg) + helper.checksum_f64(z_avg);
+}
+
+fun dom_run(b: *Bench, iteration: i64) {
+    val p:      *Parse                         = b.state;
+    val parsed: res[value.Document, JsonError] = json_parse.parse(p.text, str_len(p.text), ?helper.alloc);
+    if (sel parsed.err) { ret; }
+    var doc:   value.Document = parsed.ok;
+    val found: opt[*Value]    = coordinates_of(?doc);
+    if (sel found.none) {
+        value.dnit(?doc);
+        ret;
+    }
+    val coordinates: *Value = found.some;
+
+    var x_sum: f64   = 0.0;
+    var y_sum: f64   = 0.0;
+    var z_sum: f64   = 0.0;
+    var len:   usize = 0;
+    var i:     usize = 0;
+    for (i < value.value_count(coordinates)) {
+        val item: opt[*Value] = value.value_get(coordinates, i);
+        i = i + 1;
+        if (sel item.none) { cnt; }
+        val coord: *Value = item.some;
+        if (!value.value_is_object(coord)) { cnt; }
+        val x: opt[*Value] = value.value_find(coord, "x", 1);
+        val y: opt[*Value] = value.value_find(coord, "y", 1);
+        val z: opt[*Value] = value.value_find(coord, "z", 1);
+        if (sel x.none)                                                                                         { cnt; }
+        if (sel y.none)                                                                                         { cnt; }
+        if (sel z.none)                                                                                         { cnt; }
+        if (!value.value_is_number(x.some) || !value.value_is_number(y.some) || !value.value_is_number(z.some)) { cnt; }
+        x_sum = x_sum + number(x.some);
+        y_sum = y_sum + number(y.some);
+        z_sum = z_sum + number(z.some);
+        len   = len + 1;
+    }
+    value.dnit(?doc);
+    add_averages(p, x_sum, y_sum, z_sum, len);
+}
+
+fun mapping_run(b: *Bench, iteration: i64) {
+    val p:      *Parse                         = b.state;
+    val parsed: res[value.Document, JsonError] = json_parse.parse(p.text, str_len(p.text), ?helper.alloc);
+    if (sel parsed.err) { ret; }
+    var doc:   value.Document = parsed.ok;
+    val found: opt[*Value]    = coordinates_of(?doc);
+    if (sel found.none) {
+        value.dnit(?doc);
+        ret;
+    }
+    val coordinates: *Value = found.some;
+
+    var x_sum: f64   = 0.0;
+    var y_sum: f64   = 0.0;
+    var z_sum: f64   = 0.0;
+    var len:   usize = 0;
+    var i:     usize = 0;
+    for (i < value.value_count(coordinates)) {
+        val item: opt[*Value] = value.value_get(coordinates, i);
+        i = i + 1;
+        if (sel item.none) { cnt; }
+        val coord: *Value = item.some;
+        if (!value.value_is_object(coord)) { cnt; }
+        val x: opt[*Value] = value.value_find(coord, "x", 1);
+        val y: opt[*Value] = value.value_find(coord, "y", 1);
+        val z: opt[*Value] = value.value_find(coord, "z", 1);
+        if (sel x.none) { cnt; }
+        if (sel y.none) { cnt; }
+        if (sel z.none) { cnt; }
+        x_sum = x_sum + number(x.some);
+        y_sum = y_sum + number(y.some);
+        z_sum = z_sum + number(z.some);
+        len   = len + 1;
+    }
+    value.dnit(?doc);
+    add_averages(p, x_sum, y_sum, z_sum, len);
+}
+
+fun number(v: *Value) f64 {
+    if (!value.value_is_number(v)) { ret 0.0; }
+    ret value.value_float(v);
+}
+
+fun parse_checksum(b: *Bench) u32 {
+    val p: *Parse = b.state;
+    ret p.result;
+}
+
+fun parse_cleanup(b: *Bench) {
+    val p: *Parse = b.state;
+    helper.free[u8](p.text, p.text_cap);
+    helper.free[Parse](p, 1);
+}
+
+fun dom_prepare(b: *Bench) {
+    val p: *Parse = b.state;
+    p.coords = helper.config_i64(b.name, "coords");
+    generate_for_parsing(p);
+    p.result = 0;
+}
+
+fun mapping_prepare(b: *Bench) {
+    val p: *Parse = b.state;
+    p.coords = helper.config_i64(b.name, "coords");
+    if (p.coords <= 0) { p.coords = 1000; }
+    generate_for_parsing(p);
+    p.result = 0;
+}
+
+fun dom_create(b: *Bench) {
+    val p: *Parse = helper.zmake[Parse](1);
+    b.state    = p;
+    b.prepare  = dom_prepare;
+    b.run      = dom_run;
+    b.checksum = parse_checksum;
+    b.cleanup  = parse_cleanup;
+}
+
+fun mapping_create(b: *Bench) {
+    b.state    = helper.zmake[Parse](1);
+    b.prepare  = mapping_prepare;
+    b.run      = mapping_run;
+    b.checksum = parse_checksum;
+    b.cleanup  = parse_cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Json::Generate", generate_create);
+    benchmark.add("Json::ParseDom", dom_create);
+    benchmark.add("Json::ParseMapping", mapping_create);
+}

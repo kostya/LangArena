@@ -1,0 +1,118 @@
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec BufferHash {
+    data:   *u8;
+    size:   i64;
+    result: u32;
+}
+
+fun prepare(b: *Bench) {
+    val s: *BufferHash = b.state;
+    s.size = helper.config_i64(b.name, "size");
+    if (s.size <= 0) { s.size = 1000000; }
+    s.data = helper.make[u8](s.size::usize);
+    var i: i64 = 0;
+    for (i < s.size) {
+        s.data[i] = helper.next_int(256)::u8;
+        i         = i + 1;
+    }
+    s.result = 0;
+}
+
+fun sha256_digest(data: *u8, size: i64) u32 {
+    var hashes: [8]u32 = [8]u32{0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    var i:      i64    = 0;
+    for (i < size) {
+        val idx:  i64 = i % 8;
+        var hash: u32 = hashes[idx];
+        var temp: u32 = (hash << 5) + hash;
+        temp        = temp + data[i]::u32;
+        hash        = temp;
+        temp        = hash + (hash << 10);
+        hashes[idx] = temp ^ (hash >> 6);
+        i           = i + 1;
+    }
+    var result: [32]u8;
+    var k:      i64 = 0;
+    for (k < 8) {
+        result[k * 4]     = ((hashes[k] >> 24) & 0xFF)::u8;
+        result[k * 4 + 1] = ((hashes[k] >> 16) & 0xFF)::u8;
+        result[k * 4 + 2] = ((hashes[k] >> 8) & 0xFF)::u8;
+        result[k * 4 + 3] = (hashes[k] & 0xFF)::u8;
+        k                 = k + 1;
+    }
+    ret result[0]::u32 | (result[1]::u32 << 8) | (result[2]::u32 << 16) | (result[3]::u32 << 24);
+}
+
+fun crc32_digest(data: *u8, size: i64) u32 {
+    var crc: u32 = 0xFFFFFFFF;
+    var i:   i64 = 0;
+    for (i < size) {
+        crc = crc ^ data[i]::u32;
+        var j: i32 = 0;
+        for (j < 8) {
+            if ((crc & 1) != 0) {
+                crc = (crc >> 1) ^ 0xEDB88320;
+            }
+            or {
+                crc = crc >> 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    ret crc ^ 0xFFFFFFFF;
+}
+
+fun mutate(s: *BufferHash) {
+    val ch: u8 = helper.next_int(256)::u8;
+    s.data[helper.next_int(s.size::u32)] = ch;
+}
+
+fun sha256_run(b: *Bench, iteration: i64) {
+    val s: *BufferHash = b.state;
+    mutate(s);
+    s.result = s.result + sha256_digest(s.data, s.size);
+}
+
+fun crc32_run(b: *Bench, iteration: i64) {
+    val s: *BufferHash = b.state;
+    mutate(s);
+    s.result = s.result + crc32_digest(s.data, s.size);
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *BufferHash = b.state;
+    ret s.result;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *BufferHash = b.state;
+    helper.free[u8](s.data, s.size::usize);
+    helper.free[BufferHash](s, 1);
+}
+
+fun sha256_create(b: *Bench) {
+    b.state    = helper.zmake[BufferHash](1);
+    b.prepare  = prepare;
+    b.run      = sha256_run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+fun crc32_create(b: *Bench) {
+    b.state    = helper.zmake[BufferHash](1);
+    b.prepare  = prepare;
+    b.run      = crc32_run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Hash::SHA256", sha256_create);
+    benchmark.add("Hash::CRC32", crc32_create);
+}

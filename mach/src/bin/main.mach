@@ -1,0 +1,92 @@
+use std.chrono.time;
+use fs: std.filesystem;
+use std.print;
+use std.runtime;
+use std.types.error.err;
+use std.types.string.str;
+use std.types.string.str_len;
+
+use bench_base64:              arena.bench.base64;
+use bench_binarytrees:         arena.bench.binarytrees;
+use bench_brainfuck_array:     arena.bench.brainfuck_array;
+use bench_brainfuck_recursion: arena.bench.brainfuck_recursion;
+use bench_buffer_hash:         arena.bench.buffer_hash;
+use bench_cache_simulation:    arena.bench.cache_simulation;
+use bench_calculator:          arena.bench.calculator;
+use bench_compress:            arena.bench.compress;
+use bench_csv:                 arena.bench.csv;
+use bench_distance:            arena.bench.distance;
+use bench_fannkuchredux:       arena.bench.fannkuchredux;
+use bench_game_of_life:        arena.bench.game_of_life;
+use bench_graph_path:          arena.bench.graph_path;
+use bench_json:                arena.bench.json;
+use bench_log_parser:          arena.bench.log_parser;
+use bench_mandelbrot:          arena.bench.mandelbrot;
+use bench_matmul1t:            arena.bench.matmul1t;
+use bench_maze:                arena.bench.maze;
+use bench_nbody:               arena.bench.nbody;
+use bench_neural_net:          arena.bench.neural_net;
+use bench_sieve:               arena.bench.sieve;
+use bench_sort:                arena.bench.sort;
+use bench_spectralnorm:        arena.bench.spectralnorm;
+use bench_template:            arena.bench.template;
+use bench_text_raytracer:      arena.bench.text_raytracer;
+use bench_words:               arena.bench.words;
+use arena.benchmark;
+use arena.helper;
+
+fun register_all() {
+    bench_base64.register();
+    bench_binarytrees.register();
+    bench_brainfuck_array.register();
+    bench_brainfuck_recursion.register();
+    bench_buffer_hash.register();
+    bench_cache_simulation.register();
+    bench_calculator.register();
+    bench_compress.register();
+    bench_csv.register();
+    bench_distance.register();
+    bench_fannkuchredux.register();
+    bench_game_of_life.register();
+    bench_graph_path.register();
+    bench_json.register();
+    bench_log_parser.register();
+    bench_mandelbrot.register();
+    bench_matmul1t.register();
+    bench_maze.register();
+    bench_nbody.register();
+    bench_neural_net.register();
+    bench_sieve.register();
+    bench_sort.register();
+    bench_spectralnorm.register();
+    bench_template.register();
+    bench_text_raytracer.register();
+    bench_words.register();
+}
+
+val MARKER: str = "RECOMPILE_MARKER_0";
+
+#[symbol("main")]
+fun main(argc: i64, argv: **u8) i64 {
+    val started: time.Clock = time.now();
+    var ms:      i64        = 0;
+    if (sel started.ok) { ms = time.time_unix_msec(started.ok); }
+    print.printlnf("start: {}", ms);
+
+    helper.init();
+    var config: str = "../run.js";
+    if (argc > 1) { config = argv[1]; }
+    helper.load_config(config);
+
+    register_all();
+
+    var single: str = nil;
+    if (argc > 2) { single = argv[2]; }
+    val fails: i64 = benchmark.all(single);
+
+    helper.free_config();
+
+    val marked: err[fs.FsError] = fs.write_bytes("/tmp/recompile_marker", MARKER, str_len(MARKER), 0o644);
+    if (fails > 0) { ret 1; }
+    ret 0;
+}

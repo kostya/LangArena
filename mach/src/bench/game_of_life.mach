@@ -1,0 +1,220 @@
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Cell {
+    alive:          u1;
+    next_state:     u1;
+    neighbors:      **Cell;
+    neighbor_count: i32;
+}
+
+rec Grid {
+    width:  i32;
+    height: i32;
+    cells:  ***Cell;
+}
+
+rec GameOfLife {
+    result: u32;
+    width:  i64;
+    height: i64;
+    grid:   Grid;
+}
+
+fun fnv1a_hash(hash_in: u32, value: u32) u32 {
+    var hash: u32 = hash_in;
+    if (hash == 0) { hash = 2166136261; }
+    hash = hash ^ value;
+    hash = hash * 16777619;
+    ret hash;
+}
+
+fun cell_create() *Cell {
+    val cell: *Cell = helper.make[Cell](1);
+    cell.alive          = 0;
+    cell.next_state     = 0;
+    cell.neighbors      = helper.make[*Cell](8);
+    cell.neighbor_count = 0;
+    ret cell;
+}
+
+fun cell_destroy(cell: *Cell) {
+    helper.free[*Cell](cell.neighbors, 8);
+    helper.free[Cell](cell, 1);
+}
+
+fun cell_add_neighbor(cell: *Cell, neighbor: *Cell) {
+    cell.neighbors[cell.neighbor_count] = neighbor;
+    cell.neighbor_count                 = cell.neighbor_count + 1;
+}
+
+fun cell_compute_next_state(cell: *Cell) {
+    var alive_neighbors: i32 = 0;
+    var i:               i32 = 0;
+    for (i < cell.neighbor_count) {
+        if (cell.neighbors[i].alive) { alive_neighbors = alive_neighbors + 1; }
+        i = i + 1;
+    }
+    if (cell.alive) {
+        cell.next_state = alive_neighbors == 2 || alive_neighbors == 3;
+    }
+    or {
+        cell.next_state = alive_neighbors == 3;
+    }
+}
+
+fun cell_update(cell: *Cell) {
+    cell.alive = cell.next_state;
+}
+
+fun grid_init(grid: *Grid, width: i32, height: i32) {
+    grid.width  = width;
+    grid.height = height;
+    grid.cells  = helper.make[**Cell](height::usize);
+    var y: i32 = 0;
+    for (y < height) {
+        grid.cells[y] = helper.make[*Cell](width::usize);
+        var x: i32 = 0;
+        for (x < width) {
+            grid.cells[y][x] = cell_create();
+            x                = x + 1;
+        }
+        y = y + 1;
+    }
+    y = 0;
+    for (y < height) {
+        var x: i32 = 0;
+        for (x < width) {
+            val cell: *Cell = grid.cells[y][x];
+            var dy:   i32   = -1;
+            for (dy <= 1) {
+                var dx: i32 = -1;
+                for (dx <= 1) {
+                    if (dx != 0 || dy != 0) {
+                        val ny: i32 = (y + dy + height) % height;
+                        val nx: i32 = (x + dx + width) % width;
+                        cell_add_neighbor(cell, grid.cells[ny][nx]);
+                    }
+                    dx = dx + 1;
+                }
+                dy = dy + 1;
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+fun grid_free(grid: *Grid) {
+    var y: i32 = 0;
+    for (y < grid.height) {
+        var x: i32 = 0;
+        for (x < grid.width) {
+            cell_destroy(grid.cells[y][x]);
+            x = x + 1;
+        }
+        helper.free[*Cell](grid.cells[y], grid.width::usize);
+        y = y + 1;
+    }
+    helper.free[**Cell](grid.cells, grid.height::usize);
+}
+
+fun next_generation(grid: *Grid) {
+    var y: i32 = 0;
+    for (y < grid.height) {
+        var x: i32 = 0;
+        for (x < grid.width) {
+            cell_compute_next_state(grid.cells[y][x]);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    y = 0;
+    for (y < grid.height) {
+        var x: i32 = 0;
+        for (x < grid.width) {
+            cell_update(grid.cells[y][x]);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+fun count_alive(grid: *Grid) i32 {
+    var count: i32 = 0;
+    var y:     i32 = 0;
+    for (y < grid.height) {
+        var x: i32 = 0;
+        for (x < grid.width) {
+            if (grid.cells[y][x].alive) { count = count + 1; }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    ret count;
+}
+
+fun grid_hash(grid: *Grid) u32 {
+    var hash: u32 = 0;
+    var y:    i32 = 0;
+    for (y < grid.height) {
+        var x: i32 = 0;
+        for (x < grid.width) {
+            hash = fnv1a_hash(hash, grid.cells[y][x].alive::u32);
+            x    = x + 1;
+        }
+        y = y + 1;
+    }
+    ret hash;
+}
+
+fun prepare(b: *Bench) {
+    val s: *GameOfLife = b.state;
+    s.width  = helper.config_i64(b.name, "w");
+    s.height = helper.config_i64(b.name, "h");
+    if (s.width <= 0)  { s.width = 256; }
+    if (s.height <= 0) { s.height = 256; }
+    grid_init(?s.grid, s.width::i32, s.height::i32);
+    var y: i32 = 0;
+    for (y < s.grid.height) {
+        var x: i32 = 0;
+        for (x < s.grid.width) {
+            if (helper.next_float(1.0) < 0.1) { s.grid.cells[y][x].alive = 1; }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    s.result = 0;
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *GameOfLife = b.state;
+    next_generation(?s.grid);
+}
+
+fun checksum(b: *Bench) u32 {
+    val s:     *GameOfLife = b.state;
+    val alive: i32         = count_alive(?s.grid);
+    ret grid_hash(?s.grid) + alive:~u32;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *GameOfLife = b.state;
+    grid_free(?s.grid);
+    helper.free[GameOfLife](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[GameOfLife](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Etc::GameOfLife", create);
+}

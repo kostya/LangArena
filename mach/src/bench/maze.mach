@@ -1,0 +1,542 @@
+use A: std.allocator;
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.system.panic.panic;
+use std.types.bool.bool;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val INT_MAX: i32 = 2147483647;
+
+val WALL:   u32 = 0;
+val SPACE:  u32 = 1;
+val START:  u32 = 2;
+val FINISH: u32 = 3;
+val BORDER: u32 = 4;
+
+rec Cell {
+    kind:           u32;
+    neighbors:      [4]*Cell;
+    neighbor_count: i32;
+    x:              i32;
+    y:              i32;
+}
+
+rec Maze {
+    width:  i32;
+    height: i32;
+    cells:  **Cell;
+    start:  *Cell;
+    finish: *Cell;
+}
+
+rec MazeBench {
+    maze:     Maze;
+    path:     **Cell;
+    path_len: i32;
+    result:   u32;
+}
+
+fun cell_init(c: *Cell, x: i32, y: i32) {
+    c.kind           = WALL;
+    c.x              = x;
+    c.y              = y;
+    c.neighbor_count = 0;
+}
+
+fun cell_reset(c: *Cell) {
+    if (c.kind == SPACE) { c.kind = WALL; }
+}
+
+fun walkable(c: *Cell) bool {
+    ret c.kind == SPACE || c.kind == START || c.kind == FINISH;
+}
+
+fun add_neighbor(c: *Cell, n: *Cell) {
+    if (c.neighbor_count < 4) {
+        c.neighbors[c.neighbor_count] = n;
+        c.neighbor_count              = c.neighbor_count + 1;
+    }
+}
+
+fun maze_init(m: *Maze, w: i32, h: i32) {
+    var width:  i32 = w;
+    var height: i32 = h;
+    if (width < 5)  { width = 5; }
+    if (height < 5) { height = 5; }
+    m.width  = width;
+    m.height = height;
+    m.cells  = helper.make[*Cell](height::usize);
+    var y: i32 = 0;
+    for (y < height) {
+        m.cells[y] = helper.make[Cell](width::usize);
+        var x: i32 = 0;
+        for (x < width) {
+            cell_init(?m.cells[y][x], x, y);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    m.start       = ?m.cells[1][1];
+    m.finish      = ?m.cells[height - 2][width - 2];
+    m.start.kind  = START;
+    m.finish.kind = FINISH;
+}
+
+fun update_neighbors(m: *Maze) {
+    var y: i32 = 0;
+    for (y < m.height) {
+        var x: i32 = 0;
+        for (x < m.width) {
+            val c: *Cell = ?m.cells[y][x];
+            c.neighbor_count = 0;
+            if (x > 0 && y > 0 && x < m.width - 1 && y < m.height - 1) {
+                add_neighbor(c, ?m.cells[y - 1][x]);
+                add_neighbor(c, ?m.cells[y + 1][x]);
+                add_neighbor(c, ?m.cells[y][x + 1]);
+                add_neighbor(c, ?m.cells[y][x - 1]);
+                var t: i32 = 0;
+                for (t < 4) {
+                    val i: u32 = helper.next_int(4);
+                    val j: u32 = helper.next_int(4);
+                    if (i != j) {
+                        val temp: *Cell = c.neighbors[i];
+                        c.neighbors[i] = c.neighbors[j];
+                        c.neighbors[j] = temp;
+                    }
+                    t = t + 1;
+                }
+            }
+            or {
+                c.kind = BORDER;
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+}
+
+fun maze_reset(m: *Maze) {
+    var y: i32 = 0;
+    for (y < m.height) {
+        var x: i32 = 0;
+        for (x < m.width) {
+            cell_reset(?m.cells[y][x]);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    m.start.kind  = START;
+    m.finish.kind = FINISH;
+}
+
+fun walkable_count(c: *Cell) i32 {
+    var n: i32 = 0;
+    var i: i32 = 0;
+    for (i < c.neighbor_count) {
+        if (walkable(c.neighbors[i])) { n = n + 1; }
+        i = i + 1;
+    }
+    ret n;
+}
+
+fun dig(m: *Maze, from: *Cell) {
+    var stack:    Vector[*Cell]       = vector.init[*Cell](?helper.alloc);
+    val reserved: res[usize, A.Error] = vector.reserve[*Cell](?stack, (m.width * m.height)::usize);
+    if (sel reserved.err) { panic("maze: out of memory\n"); }
+    helper.push[*Cell](?stack, from);
+    for {
+        val top: opt[*Cell] = vector.pop[*Cell](?stack);
+        if (sel top.none) { brk; }
+        val c: *Cell = top.some;
+        if (walkable_count(c) != 1) { cnt; }
+        c.kind = SPACE;
+        var i: i32 = 0;
+        for (i < c.neighbor_count) {
+            val n: *Cell = c.neighbors[i];
+            if (n.kind == WALL) { helper.push[*Cell](?stack, n); }
+            i = i + 1;
+        }
+    }
+    vector.dnit[*Cell](?stack);
+}
+
+fun ensure_open_finish(c: *Cell) {
+    c.kind = SPACE;
+    if (walkable_count(c) > 1) { ret; }
+    var i: i32 = 0;
+    for (i < c.neighbor_count) {
+        val n: *Cell = c.neighbors[i];
+        if (n.kind == WALL) { ensure_open_finish(n); }
+        i = i + 1;
+    }
+}
+
+fun generate(m: *Maze) {
+    var i: i32 = 0;
+    for (i < m.start.neighbor_count) {
+        val n: *Cell = m.start.neighbors[i];
+        if (n.kind == WALL) { dig(m, n); }
+        i = i + 1;
+    }
+    i = 0;
+    for (i < m.finish.neighbor_count) {
+        val n: *Cell = m.finish.neighbors[i];
+        if (n.kind == WALL) { ensure_open_finish(n); }
+        i = i + 1;
+    }
+}
+
+fun middle_cell(m: *Maze) *Cell {
+    ret ?m.cells[m.height / 2][m.width / 2];
+}
+
+fun maze_free(m: *Maze) {
+    var y: i32 = 0;
+    for (y < m.height) {
+        helper.free[Cell](m.cells[y], m.width::usize);
+        y = y + 1;
+    }
+    helper.free[*Cell](m.cells, m.height::usize);
+}
+
+fun maze_checksum(m: *Maze) u32 {
+    var hasher: u32 = 2166136261;
+    val prime:  u32 = 16777619;
+    var y:      i32 = 0;
+    for (y < m.height) {
+        var x: i32 = 0;
+        for (x < m.width) {
+            if (m.cells[y][x].kind == SPACE) {
+                hasher = (hasher ^ (x * y):~u32) * prime;
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    ret hasher;
+}
+
+fun free_path(s: *MazeBench) {
+    helper.free[*Cell](s.path, s.path_len::usize);
+    s.path     = nil;
+    s.path_len = 0;
+}
+
+fun single_path(s: *MazeBench, c: *Cell) {
+    s.path     = helper.make[*Cell](1);
+    s.path[0]  = c;
+    s.path_len = 1;
+}
+
+fun mid_checksum(s: *MazeBench) u32 {
+    if (s.path_len == 0) { ret 0; }
+    val c: *Cell = s.path[s.path_len / 2];
+    ret (c.x * c.y):~u32;
+}
+
+rec PathNode {
+    cell:   *Cell;
+    parent: i32;
+}
+
+fun bfs(s: *MazeBench, start: *Cell, target: *Cell) {
+    if (start == target) {
+        single_path(s, start);
+        ret;
+    }
+    val m:       *Maze  = ?s.maze;
+    val size:    usize  = (m.width * m.height)::usize;
+    val queue:   *i32   = helper.make[i32](size);
+    val visited: **bool = helper.make[*bool](m.height::usize);
+    var y:       i32    = 0;
+    for (y < m.height) {
+        visited[y] = helper.zmake[bool](m.width::usize);
+        y          = y + 1;
+    }
+    val nodes: *PathNode = helper.make[PathNode](size);
+    var head:  i32       = 0;
+    var tail:  i32       = 0;
+    var count: i32       = 0;
+
+    visited[start.y][start.x] = 1;
+    nodes[count]              = PathNode{cell: start, parent: -1};
+    count                     = count + 1;
+    queue[tail]               = 0;
+    tail                      = tail + 1;
+
+    var done: bool = 0;
+    for (!done && head < tail) {
+        val path_id: i32 = queue[head];
+        head = head + 1;
+        val c: *Cell = nodes[path_id].cell;
+        var i: i32   = 0;
+        for (i < c.neighbor_count) {
+            val n: *Cell = c.neighbors[i];
+            if (n == target) {
+                var length: i32 = 1;
+                var cur:    i32 = path_id;
+                for (cur >= 0) {
+                    length = length + 1;
+                    cur    = nodes[cur].parent;
+                }
+                s.path     = helper.make[*Cell](length::usize);
+                s.path_len = length;
+                var idx: i32 = length - 1;
+                s.path[idx] = target;
+                idx         = idx - 1;
+                cur         = path_id;
+                for (cur >= 0) {
+                    s.path[idx] = nodes[cur].cell;
+                    idx         = idx - 1;
+                    cur         = nodes[cur].parent;
+                }
+                done = 1;
+                brk;
+            }
+            if (walkable(n) && !visited[n.y][n.x]) {
+                visited[n.y][n.x] = 1;
+                nodes[count]      = PathNode{cell: n, parent: path_id};
+                queue[tail]       = count;
+                tail              = tail + 1;
+                count             = count + 1;
+            }
+            i = i + 1;
+        }
+    }
+
+    helper.free[i32](queue, size);
+    y = 0;
+    for (y < m.height) {
+        helper.free[bool](visited[y], m.width::usize);
+        y = y + 1;
+    }
+    helper.free[*bool](visited, m.height::usize);
+    helper.free[PathNode](nodes, size);
+}
+
+rec Entry {
+    priority: i32;
+    vertex:   i32;
+}
+
+fun pq_push(pq: *Vector[Entry], vertex: i32, priority: i32) {
+    helper.push[Entry](pq, Entry{});
+    var i: usize = pq.len - 1;
+    for (i > 0) {
+        val parent: usize = (i - 1) / 2;
+        if (pq.data[parent].priority <= priority) { brk; }
+        pq.data[i] = pq.data[parent];
+        i          = parent;
+    }
+    pq.data[i] = Entry{priority: priority, vertex: vertex};
+}
+
+fun pq_pop(pq: *Vector[Entry]) Entry {
+    val min: Entry = pq.data[0];
+    pq.len = pq.len - 1;
+    val size: usize = pq.len;
+    if (size > 0) {
+        val last: Entry = pq.data[size];
+        var i:    usize = 0;
+        for {
+            val left:     usize = 2 * i + 1;
+            val right:    usize = 2 * i + 2;
+            var smallest: usize = i;
+            if (left < size && pq.data[left].priority < pq.data[smallest].priority)   { smallest = left; }
+            if (right < size && pq.data[right].priority < pq.data[smallest].priority) { smallest = right; }
+            if (smallest == i)                                                        { brk; }
+            pq.data[i] = pq.data[smallest];
+            i          = smallest;
+        }
+        pq.data[i] = last;
+    }
+    ret min;
+}
+
+fun abs_i32(v: i32) i32 {
+    if (v < 0) { ret -v; }
+    ret v;
+}
+
+fun manhattan(a: *Cell, b: *Cell) i32 {
+    ret abs_i32(a.x - b.x) + abs_i32(a.y - b.y);
+}
+
+fun reconstruct(s: *MazeBench, came_from: *i32, current_idx: i32) {
+    val m:      *Maze = ?s.maze;
+    var length: i32   = 0;
+    var cur:    i32   = current_idx;
+    for (cur != -1) {
+        length = length + 1;
+        cur    = came_from[cur];
+    }
+    s.path     = helper.make[*Cell](length::usize);
+    s.path_len = length;
+    cur        = current_idx;
+    var i: i32 = length - 1;
+    for (i >= 0) {
+        val y: i32 = cur / m.width;
+        val x: i32 = cur % m.width;
+        s.path[i] = ?m.cells[y][x];
+        cur       = came_from[cur];
+        i         = i - 1;
+    }
+}
+
+fun astar(s: *MazeBench, start: *Cell, target: *Cell) {
+    if (start == target) {
+        single_path(s, start);
+        ret;
+    }
+    val m:         *Maze = ?s.maze;
+    val width:     i32   = m.width;
+    val size:      usize = (m.width * m.height)::usize;
+    val came_from: *i32  = helper.make[i32](size);
+    val g_score:   *i32  = helper.make[i32](size);
+    val best_f:    *i32  = helper.make[i32](size);
+    var k:         usize = 0;
+    for (k < size) {
+        came_from[k] = -1;
+        g_score[k]   = INT_MAX;
+        best_f[k]    = INT_MAX;
+        k            = k + 1;
+    }
+
+    val start_idx:  i32 = start.y * width + start.x;
+    val target_idx: i32 = target.y * width + target.x;
+
+    var open:     Vector[Entry]       = vector.init[Entry](?helper.alloc);
+    val reserved: res[usize, A.Error] = vector.reserve[Entry](?open, size);
+    if (sel reserved.err) { panic("maze: out of memory\n"); }
+
+    g_score[start_idx] = 0;
+    val f_start: i32 = manhattan(start, target);
+    pq_push(?open, start_idx, f_start);
+    best_f[start_idx] = f_start;
+
+    for (open.len > 0) {
+        val current_idx: i32 = pq_pop(?open).vertex;
+        if (current_idx == target_idx) {
+            reconstruct(s, came_from, current_idx);
+            brk;
+        }
+
+        val current_y: i32   = current_idx / width;
+        val current_x: i32   = current_idx % width;
+        val current:   *Cell = ?m.cells[current_y][current_x];
+        val current_g: i32   = g_score[current_idx];
+        var i:         i32   = 0;
+        for (i < current.neighbor_count) {
+            val n: *Cell = current.neighbors[i];
+            i = i + 1;
+            if (!walkable(n)) { cnt; }
+            val n_idx:       i32 = n.y * width + n.x;
+            val tentative_g: i32 = current_g + 1;
+            if (tentative_g < g_score[n_idx]) {
+                came_from[n_idx] = current_idx;
+                g_score[n_idx]   = tentative_g;
+                val f_new: i32 = tentative_g + manhattan(n, target);
+                if (f_new < best_f[n_idx]) {
+                    best_f[n_idx] = f_new;
+                    pq_push(?open, n_idx, f_new);
+                }
+            }
+        }
+    }
+
+    helper.free[i32](came_from, size);
+    helper.free[i32](g_score, size);
+    helper.free[i32](best_f, size);
+    vector.dnit[Entry](?open);
+}
+
+fun generator_prepare(b: *Bench) {
+    val s: *MazeBench = b.state;
+    s.result = 0;
+}
+
+fun generator_run(b: *Bench, iteration: i64) {
+    val s: *MazeBench = b.state;
+    val m: *Maze      = ?s.maze;
+    maze_reset(m);
+    generate(m);
+    s.result = s.result + middle_cell(m).kind;
+}
+
+fun generator_checksum(b: *Bench) u32 {
+    val s: *MazeBench = b.state;
+    ret s.result + maze_checksum(?s.maze);
+}
+
+fun search_prepare(b: *Bench) {
+    val s: *MazeBench = b.state;
+    generate(?s.maze);
+    s.result = 0;
+}
+
+fun bfs_run(b: *Bench, iteration: i64) {
+    val s: *MazeBench = b.state;
+    free_path(s);
+    bfs(s, s.maze.start, s.maze.finish);
+    s.result = s.result + s.path_len:~u32;
+}
+
+fun astar_run(b: *Bench, iteration: i64) {
+    val s: *MazeBench = b.state;
+    free_path(s);
+    astar(s, s.maze.start, s.maze.finish);
+    s.result = s.result + s.path_len:~u32;
+}
+
+fun search_checksum(b: *Bench) u32 {
+    val s: *MazeBench = b.state;
+    ret s.result + mid_checksum(s);
+}
+
+fun cleanup(b: *Bench) {
+    val s: *MazeBench = b.state;
+    free_path(s);
+    maze_free(?s.maze);
+    helper.free[MazeBench](s, 1);
+}
+
+fun make(b: *Bench) {
+    val s: *MazeBench = helper.zmake[MazeBench](1);
+    maze_init(?s.maze, helper.config_i64(b.name, "w")::i32, helper.config_i64(b.name, "h")::i32);
+    update_neighbors(?s.maze);
+    b.state   = s;
+    b.cleanup = cleanup;
+}
+
+fun generator_create(b: *Bench) {
+    make(b);
+    b.prepare  = generator_prepare;
+    b.run      = generator_run;
+    b.checksum = generator_checksum;
+}
+
+fun bfs_create(b: *Bench) {
+    make(b);
+    b.prepare  = search_prepare;
+    b.run      = bfs_run;
+    b.checksum = search_checksum;
+}
+
+fun astar_create(b: *Bench) {
+    make(b);
+    b.prepare  = search_prepare;
+    b.run      = astar_run;
+    b.checksum = search_checksum;
+}
+
+pub fun register() {
+    benchmark.add("Maze::Generator", generator_create);
+    benchmark.add("Maze::BFS", bfs_create);
+    benchmark.add("Maze::AStar", astar_create);
+}

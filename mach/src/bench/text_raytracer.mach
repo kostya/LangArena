@@ -1,0 +1,193 @@
+use std.math.float;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Vec3 {
+    x: f64;
+    y: f64;
+    z: f64;
+}
+
+rec Ray {
+    orig: Vec3;
+    dir:  Vec3;
+}
+
+rec Color {
+    r: f64;
+    g: f64;
+    b: f64;
+}
+
+rec Sphere {
+    center: Vec3;
+    radius: f64;
+    color:  Color;
+}
+
+rec Light {
+    position: Vec3;
+    color:    Color;
+}
+
+rec TextRaytracer {
+    width:  i32;
+    height: i32;
+    result: u32;
+}
+
+fun vscale(v: Vec3, s: f64) Vec3 {
+    ret Vec3{x: v.x * s, y: v.y * s, z: v.z * s};
+}
+
+fun vadd(a: Vec3, b: Vec3) Vec3 {
+    ret Vec3{x: a.x + b.x, y: a.y + b.y, z: a.z + b.z};
+}
+
+fun vsub(a: Vec3, b: Vec3) Vec3 {
+    ret Vec3{x: a.x - b.x, y: a.y - b.y, z: a.z - b.z};
+}
+
+fun vdot(a: Vec3, b: Vec3) f64 {
+    ret a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+fun vmagnitude(v: Vec3) f64 {
+    ret float.sqrt_f64(vdot(v, v));
+}
+
+fun vnormalize(v: Vec3) Vec3 {
+    val mag: f64 = vmagnitude(v);
+    if (mag == 0.0) { ret Vec3{}; }
+    ret vscale(v, 1.0 / mag);
+}
+
+fun cscale(c: Color, s: f64) Color {
+    ret Color{r: c.r * s, g: c.g * s, b: c.b * s};
+}
+
+fun cadd(a: Color, b: Color) Color {
+    ret Color{r: a.r + b.r, g: a.g + b.g, b: a.b + b.b};
+}
+
+fun sphere_normal(sphere: *Sphere, pt: Vec3) Vec3 {
+    ret vnormalize(vsub(pt, sphere.center));
+}
+
+fun clamp(x: f64, a: f64, b: f64) f64 {
+    if (x < a) { ret a; }
+    if (x > b) { ret b; }
+    ret x;
+}
+
+fun intersect_sphere(ray: Ray, center: Vec3, radius: f64) f64 {
+    val l:   Vec3 = vsub(center, ray.orig);
+    val tca: f64  = vdot(l, ray.dir);
+    if (tca < 0.0) { ret -1.0; }
+    val d2: f64 = vdot(l, l) - tca * tca;
+    val r2: f64 = radius * radius;
+    if (d2 > r2) { ret -1.0; }
+    val thc: f64 = float.sqrt_f64(r2 - d2);
+    val t0:  f64 = tca - thc;
+    if (t0 > 10000.0) { ret -1.0; }
+    ret t0;
+}
+
+fun diffuse_shading(pi: Vec3, obj: *Sphere, light: Light) Color {
+    val n:           Vec3  = sphere_normal(obj, pi);
+    val light_dir:   Vec3  = vnormalize(vsub(light.position, pi));
+    val lam1:        f64   = vdot(light_dir, n);
+    val lam2:        f64   = clamp(lam1, 0.0, 1.0);
+    val light_color: Color = cscale(light.color, lam2 * 0.5);
+    val obj_color:   Color = cscale(obj.color, 0.3);
+    ret cadd(light_color, obj_color);
+}
+
+val LUT: [6]u8 = ".-+*XM";
+
+fun prepare(b: *Bench) {
+    val s: *TextRaytracer = b.state;
+    s.width  = helper.config_i64(b.name, "w")::i32;
+    s.height = helper.config_i64(b.name, "h")::i32;
+    if (s.width <= 0)  { s.width = 10; }
+    if (s.height <= 0) { s.height = 10; }
+    s.result = 0;
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s:     *TextRaytracer = b.state;
+    var scene: [3]Sphere      = [3]Sphere{
+        Sphere{center: Vec3{x: -1.0, y: 0.0, z: 3.0}, radius: 0.3, color: Color{r: 1.0, g: 0.0, b: 0.0}},
+        Sphere{center: Vec3{x: 0.0, y: 0.0, z: 3.0}, radius: 0.8, color: Color{r: 0.0, g: 1.0, b: 0.0}},
+        Sphere{center: Vec3{x: 1.0, y: 0.0, z: 3.0}, radius: 0.4, color: Color{r: 0.0, g: 0.0, b: 1.0}},
+    };
+    val light1: Light = Light{position: Vec3{x: 0.7, y: -1.0, z: 1.7}, color: Color{r: 1.0, g: 1.0, b: 1.0}};
+
+    var iteration_result: u32 = 0;
+    var j:                i32 = 0;
+    for (j < s.height) {
+        var i: i32 = 0;
+        for (i < s.width) {
+            val fw: f64 = s.width::f64;
+            val fh: f64 = s.height::f64;
+            val fi: f64 = i::f64;
+            val fj: f64 = j::f64;
+
+            var ray: Ray;
+            ray.orig = Vec3{x: 0.0, y: 0.0, z: 0.0};
+            val dir: Vec3 = Vec3{x: (fi - fw / 2.0) / fw, y: (fj - fh / 2.0) / fh, z: 1.0};
+            ray.dir = vnormalize(dir);
+
+            var tval:    f64     = -1.0;
+            var hit_obj: *Sphere = nil;
+            var k:       i32     = 0;
+            for (k < 3) {
+                val intersect: f64 = intersect_sphere(ray, scene[k].center, scene[k].radius);
+                if (intersect >= 0.0) {
+                    tval    = intersect;
+                    hit_obj = ?scene[k];
+                    brk;
+                }
+                k = k + 1;
+            }
+
+            var pixel: u8 = ' ';
+            if (hit_obj != nil && tval >= 0.0) {
+                val pi:    Vec3  = vadd(ray.orig, vscale(ray.dir, tval));
+                val color: Color = diffuse_shading(pi, hit_obj, light1);
+                val col:   f64   = (color.r + color.g + color.b) / 3.0;
+                var idx:   i32   = (col * 6.0)::i32;
+                if (idx < 0)  { idx = 0; }
+                if (idx >= 6) { idx = 5; }
+                pixel = LUT[idx];
+            }
+            iteration_result = iteration_result + pixel::u32;
+            i                = i + 1;
+        }
+        j = j + 1;
+    }
+    s.result = s.result + iteration_result;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *TextRaytracer = b.state;
+    ret s.result;
+}
+
+fun cleanup(b: *Bench) {
+    helper.free[TextRaytracer](b.state, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[TextRaytracer](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Etc::TextRaytracer", create);
+}

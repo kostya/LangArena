@@ -1,0 +1,305 @@
+use A: std.allocator;
+use std.collections.sized_vector;
+use std.collections.sized_vector.SizedVector;
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.system.panic.panic;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val INT_MAX: i32 = 2147483647;
+
+rec Graph {
+    vertices: i32;
+    jumps:    i32;
+    jump_len: i32;
+    adj:      *SizedVector[i32, u32];
+}
+
+rec GraphPath {
+    graph:  Graph;
+    result: u32;
+}
+
+rec Pair {
+    vertex:   i32;
+    distance: i32;
+}
+
+fun push_adj(v: *SizedVector[i32, u32], x: i32) {
+    val pushed: res[u32, A.Error] = sized_vector.push[i32, u32](v, x);
+    if (sel pushed.err) { panic("graph_path: out of memory\n"); }
+}
+
+fun add_edge(g: *Graph, u: i32, v: i32) {
+    push_adj(?g.adj[u], v);
+    push_adj(?g.adj[v], u);
+}
+
+fun generate(g: *Graph) {
+    var i: i32 = 1;
+    for (i < g.vertices) {
+        add_edge(g, i, i - 1);
+        i = i + 1;
+    }
+    var v: i32 = 0;
+    for (v < g.vertices) {
+        val num_jumps: i32 = helper.next_int(g.jumps:~u32):~i32;
+        var j:         i32 = 0;
+        for (j < num_jumps) {
+            val offset: i32 = helper.next_int(g.jump_len:~u32):~i32 - g.jump_len / 2;
+            val u:      i32 = v + offset;
+            if (u >= 0 && u < g.vertices && u != v) { add_edge(g, v, u); }
+            j = j + 1;
+        }
+        v = v + 1;
+    }
+}
+
+fun prepare(b: *Bench) {
+    val s: *GraphPath = b.state;
+    val g: *Graph     = ?s.graph;
+    g.vertices = helper.config_i64(b.name, "vertices")::i32;
+    g.jumps    = helper.config_i64(b.name, "jumps")::i32;
+    g.jump_len = helper.config_i64(b.name, "jump_len")::i32;
+    g.adj      = helper.make[SizedVector[i32, u32]](g.vertices::usize);
+    var i: i32 = 0;
+    for (i < g.vertices) {
+        g.adj[i] = sized_vector.init[i32, u32](?helper.alloc);
+        i        = i + 1;
+    }
+    generate(g);
+    s.result = 0;
+}
+
+fun bfs(g: *Graph, start: i32, target: i32) i32 {
+    if (start == target) { ret 0; }
+    val n:       usize = g.vertices::usize;
+    val visited: *u8   = helper.zmake[u8](n);
+    val queue:   *Pair = helper.make[Pair](n);
+    var front:   i32   = 0;
+    var rear:    i32   = 0;
+    var found:   i32   = -1;
+
+    visited[start] = 1;
+    queue[rear]    = Pair{vertex: start, distance: 0};
+    rear           = rear + 1;
+
+    for (found < 0 && front < rear) {
+        val current: Pair = queue[front];
+        front = front + 1;
+        val adj: *SizedVector[i32, u32] = ?g.adj[current.vertex];
+        var i:   usize                  = 0;
+        for (i < adj.len) {
+            val neighbor: i32 = adj.data[i];
+            if (neighbor == target) {
+                found = current.distance + 1;
+                brk;
+            }
+            if (visited[neighbor] == 0) {
+                visited[neighbor] = 1;
+                queue[rear]       = Pair{vertex: neighbor, distance: current.distance + 1};
+                rear              = rear + 1;
+            }
+            i = i + 1;
+        }
+    }
+
+    helper.free[u8](visited, n);
+    helper.free[Pair](queue, n);
+    ret found;
+}
+
+fun dfs(g: *Graph, start: i32, target: i32) i32 {
+    if (start == target) { ret 0; }
+    val n:       usize        = g.vertices::usize;
+    val visited: *u8          = helper.zmake[u8](n);
+    var stack:   Vector[Pair] = vector.init[Pair](?helper.alloc);
+    var best:    i32          = INT_MAX;
+
+    helper.push[Pair](?stack, Pair{vertex: start, distance: 0});
+    for {
+        val top: opt[Pair] = vector.pop[Pair](?stack);
+        if (sel top.none) { brk; }
+        val current: Pair = top.some;
+        val v:       i32  = current.vertex;
+        val dist:    i32  = current.distance;
+        if (visited[v] != 0 || dist >= best) { cnt; }
+        visited[v] = 1;
+
+        val adj: *SizedVector[i32, u32] = ?g.adj[v];
+        var i:   usize                  = 0;
+        for (i < adj.len) {
+            val neighbor: i32 = adj.data[i];
+            if (neighbor == target) {
+                if (dist + 1 < best) { best = dist + 1; }
+            }
+            or (visited[neighbor] == 0) {
+                helper.push[Pair](?stack, Pair{vertex: neighbor, distance: dist + 1});
+            }
+            i = i + 1;
+        }
+    }
+
+    helper.free[u8](visited, n);
+    vector.dnit[Pair](?stack);
+    if (best == INT_MAX) { ret -1; }
+    ret best;
+}
+
+rec Item {
+    vertex:   i32;
+    priority: i32;
+}
+
+fun pq_push(pq: *Vector[Item], vertex: i32, priority: i32) {
+    helper.push[Item](pq, Item{});
+    var i: usize = pq.len - 1;
+    for (i > 0) {
+        val parent: usize = (i - 1) / 2;
+        if (pq.data[parent].priority <= priority) { brk; }
+        pq.data[i] = pq.data[parent];
+        i          = parent;
+    }
+    pq.data[i] = Item{vertex: vertex, priority: priority};
+}
+
+fun pq_pop(pq: *Vector[Item]) Item {
+    val min: Item = pq.data[0];
+    pq.len = pq.len - 1;
+    val size: usize = pq.len;
+    if (size > 0) {
+        val last: Item  = pq.data[size];
+        var i:    usize = 0;
+        for {
+            val left:     usize = 2 * i + 1;
+            val right:    usize = 2 * i + 2;
+            var smallest: usize = i;
+            if (left < size && pq.data[left].priority < pq.data[smallest].priority)   { smallest = left; }
+            if (right < size && pq.data[right].priority < pq.data[smallest].priority) { smallest = right; }
+            if (smallest == i)                                                        { brk; }
+            pq.data[i] = pq.data[smallest];
+            i          = smallest;
+        }
+        pq.data[i] = last;
+    }
+    ret min;
+}
+
+fun heuristic(v: i32, target: i32) i32 {
+    ret target - v;
+}
+
+fun astar(g: *Graph, start: i32, target: i32) i32 {
+    if (start == target) { ret 0; }
+    val n:       usize = g.vertices::usize;
+    val g_score: *i32  = helper.make[i32](n);
+    val best_f:  *i32  = helper.make[i32](n);
+    var i:       usize = 0;
+    for (i < n) {
+        g_score[i] = INT_MAX;
+        best_f[i]  = INT_MAX;
+        i          = i + 1;
+    }
+
+    g_score[start] = 0;
+    val f_start: i32 = heuristic(start, target);
+    best_f[start] = f_start;
+
+    var open:   Vector[Item] = vector.init[Item](?helper.alloc);
+    var result: i32          = -1;
+    pq_push(?open, start, f_start);
+
+    for (open.len > 0) {
+        val current: i32 = pq_pop(?open).vertex;
+        if (current == target) {
+            result = g_score[current];
+            brk;
+        }
+        val adj: *SizedVector[i32, u32] = ?g.adj[current];
+        var k:   usize                  = 0;
+        for (k < adj.len) {
+            val neighbor:    i32 = adj.data[k];
+            val tentative_g: i32 = g_score[current] + 1;
+            if (tentative_g < g_score[neighbor]) {
+                g_score[neighbor] = tentative_g;
+                val f_new: i32 = tentative_g + heuristic(neighbor, target);
+                if (f_new < best_f[neighbor]) {
+                    best_f[neighbor] = f_new;
+                    pq_push(?open, neighbor, f_new);
+                }
+            }
+            k = k + 1;
+        }
+    }
+
+    helper.free[i32](g_score, n);
+    helper.free[i32](best_f, n);
+    vector.dnit[Item](?open);
+    ret result;
+}
+
+fun bfs_run(b: *Bench, iteration: i64) {
+    val s: *GraphPath = b.state;
+    s.result = s.result + bfs(?s.graph, 0, s.graph.vertices - 1):~u32;
+}
+
+fun dfs_run(b: *Bench, iteration: i64) {
+    val s: *GraphPath = b.state;
+    s.result = s.result + dfs(?s.graph, 0, s.graph.vertices - 1):~u32;
+}
+
+fun astar_run(b: *Bench, iteration: i64) {
+    val s: *GraphPath = b.state;
+    s.result = s.result + astar(?s.graph, 0, s.graph.vertices - 1):~u32;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *GraphPath = b.state;
+    ret s.result;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *GraphPath = b.state;
+    val g: *Graph     = ?s.graph;
+    if (g.adj != nil) {
+        var i: i32 = 0;
+        for (i < g.vertices) {
+            sized_vector.dnit[i32, u32](?g.adj[i]);
+            i = i + 1;
+        }
+        helper.free[SizedVector[i32, u32]](g.adj, g.vertices::usize);
+    }
+    helper.free[GraphPath](s, 1);
+}
+
+fun make(b: *Bench, run: fun(*Bench, i64)) {
+    b.state    = helper.zmake[GraphPath](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+fun bfs_create(b: *Bench) {
+    make(b, bfs_run);
+}
+
+fun dfs_create(b: *Bench) {
+    make(b, dfs_run);
+}
+
+fun astar_create(b: *Bench) {
+    make(b, astar_run);
+}
+
+pub fun register() {
+    benchmark.add("Graph::BFS", bfs_create);
+    benchmark.add("Graph::DFS", dfs_create);
+    benchmark.add("Graph::AStar", astar_create);
+}

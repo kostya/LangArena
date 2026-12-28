@@ -1,0 +1,291 @@
+use A: std.allocator;
+use std.collections.map;
+use std.collections.map.Map;
+use std.format;
+use std.io.writer;
+use std.memory;
+use std.system.panic.panic;
+use std.types.bool.bool;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+use std.types.view.View;
+use std.types.view.view;
+
+use regex.api;
+use regex.syntax;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val FIRST_NAMES: [8]str = [8]str{"John", "Jane", "Bob", "Alice", "Charlie", "Diana", "Sarah", "Mike"};
+val LAST_NAMES:  [8]str = [8]str{"Smith", "Johnson", "Brown", "Taylor", "Wilson", "Davis", "Miller", "Jones"};
+val CITIES:      [6]str = [6]str{"New York", "Los Angeles", "Chicago", "Houston", "Phoenix", "San Francisco"};
+val LOREM:       str    = "Lorem {ipsum} dolor {sit} amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore {et} dolore magna aliqua. ";
+
+val PATTERN: str = "{{(.*?)}}";
+
+rec Template {
+    count:         i32;
+    checksum:      u32;
+    text:          *u8;
+    text_cap:      usize;
+    text_size:     usize;
+    rendered:      *u8;
+    rendered_cap:  usize;
+    rendered_size: usize;
+    vars:          Map[str, str];
+    vars_ready:    bool;
+    re:            api.Regex;
+    cache:         api.Cache;
+    re_ready:      bool;
+}
+
+fun dup(s: str) str {
+    val n: usize = str_len(s);
+    val d: *u8   = helper.make[u8](n + 1);
+    memory.copy[u8](d, s, n + 1);
+    ret d;
+}
+
+fun release(s: str) {
+    helper.free[u8](s, str_len(s) + 1);
+}
+
+fun add_var(t: *Template, key: str, value: str) {
+    val added: res[bool, A.Error] = map.insert[str, str](?t.vars, dup(key), dup(value));
+    if (sel added.err) { panic("template: out of memory\n"); }
+}
+
+fun get_var(t: *Template, key: str) str {
+    var k:   str       = key;
+    val got: opt[*str] = map.get[str, str](?t.vars, ?k);
+    if (sel got.none) { ret nil; }
+    ret @got.some;
+}
+
+fun clear_vars(t: *Template) {
+    if (!t.vars_ready) { ret; }
+    var it: map.Iter = map.iter[str, str](?t.vars);
+    var e:  map.Entry[str, str];
+    for (map.next[str, str](?t.vars, ?it, ?e)) {
+        release(@e.key);
+        release(@e.value);
+    }
+    map.dnit[str, str](?t.vars);
+    t.vars_ready = 0;
+}
+
+fun put(w: *writer.Writer, s: str) {
+    val done: res[usize, writer.WriteError] = format.write_str(w, s);
+}
+
+fun prepare_template(t: *Template) {
+    helper.free[u8](t.text, t.text_cap);
+    t.text = nil;
+    clear_vars(t);
+    t.vars       = map.init[str, str](?helper.alloc);
+    t.vars_ready = 1;
+
+    t.text_cap = (t.count * 200 + 1)::usize;
+    t.text     = helper.make[u8](t.text_cap);
+    var mem: writer.Memory;
+    var w:   writer.Writer = writer.memory(?mem, t.text, t.text_cap);
+
+    put(?w, "<html><body>");
+    put(?w, "<h1>{{TITLE}}</h1>");
+    add_var(t, "TITLE", "Template title");
+    put(?w, "<p>");
+    put(?w, LOREM);
+    put(?w, "</p>");
+    put(?w, "<table>");
+
+    var i: i32 = 0;
+    for (i < t.count) {
+        if (i % 3 == 0) { put(?w, "<!-- {comment} -->"); }
+        put(?w, "<tr>");
+
+        var key_buf: [32]u8;
+        var key_mem: writer.Memory;
+        var kw:      writer.Writer;
+
+        format.format(?w, "<td>{{{{ FIRST_NAME{} }}}}</td>", i);
+        kw = writer.memory(?key_mem, ?key_buf[0], 32);
+        format.format(?kw, "FIRST_NAME{}", i);
+        add_var(t, writer.memory_text(?key_mem), FIRST_NAMES[i % 8]);
+
+        format.format(?w, "<td>{{{{LAST_NAME{}}}}}</td>", i);
+        kw = writer.memory(?key_mem, ?key_buf[0], 32);
+        format.format(?kw, "LAST_NAME{}", i);
+        add_var(t, writer.memory_text(?key_mem), LAST_NAMES[i % 8]);
+
+        format.format(?w, "<td>{{{{  CITY{}  }}}}</td>", i);
+        kw = writer.memory(?key_mem, ?key_buf[0], 32);
+        format.format(?kw, "CITY{}", i);
+        add_var(t, writer.memory_text(?key_mem), CITIES[i % 6]);
+
+        format.format(?w, "<td>{{balance: {}}}</td>", i % 100);
+        put(?w, "</tr>\n");
+        i = i + 1;
+    }
+
+    put(?w, "</table>");
+    put(?w, "</body></html>");
+    writer.memory_text(?mem);
+    t.text_size = mem.len;
+}
+
+fun substitute(t: *Template, out: *u8, at: usize, from: usize, n: usize) usize {
+    val key: *u8 = helper.make[u8](n + 1);
+    memory.copy[u8](key, ?t.text[from], n);
+    key[n] = 0;
+    var start: usize = 0;
+    for (key[start] == ' ' || key[start] == '\t') { start = start + 1; }
+
+    var end: usize = n;
+    for (end > start + 1 && (key[end - 1] == ' ' || key[end - 1] == '\t')) { end = end - 1; }
+    key[end] = 0;
+    var pos:   usize = at;
+    val value: str   = get_var(t, ?key[start]);
+    if (value != nil) {
+        val len: usize = str_len(value);
+        memory.copy[u8](?out[pos], value, len);
+        pos = pos + len;
+    }
+    helper.free[u8](key, n + 1);
+    ret pos;
+}
+
+fun finish(t: *Template, out: *u8, cap: usize, pos: usize) {
+    out[pos] = 0;
+    helper.free[u8](t.rendered, t.rendered_cap);
+    t.rendered      = out;
+    t.rendered_cap  = cap;
+    t.rendered_size = pos;
+    t.checksum      = t.checksum + pos::u32;
+}
+
+fun base_prepare(b: *Bench) {
+    val t: *Template = b.state;
+    t.count = helper.config_i64(b.name, "count")::i32;
+    prepare_template(t);
+}
+
+fun regex_prepare(b: *Bench) {
+    val t: *Template = b.state;
+    base_prepare(b);
+    if (t.re_ready) { ret; }
+    val made: res[api.Regex, syntax.Error] = api.compile(?helper.alloc, view(PATTERN, str_len(PATTERN)));
+    if (sel made.err) { panic("template: pattern refused\n"); }
+    t.re = made.ok;
+    val scratch: res[api.Cache, syntax.Error] = api.cache(?helper.alloc, ?t.re);
+    if (sel scratch.err) { panic("template: regex cache refused\n"); }
+    t.cache    = scratch.ok;
+    t.re_ready = 1;
+}
+
+fun regex_run(b: *Bench, iteration: i64) {
+    val t: *Template = b.state;
+    if (!t.re_ready || t.text == nil) { ret; }
+    val cap:     usize = t.text_size * 2;
+    val out:     *u8   = helper.make[u8](cap);
+    var pos:     usize = 0;
+    var from:    usize = 0;
+    var last:    usize = 0;
+    val subject: View  = view(t.text, t.text_size);
+    var slots:   [4]usize;
+    for {
+        if (!api.captures(?t.re, ?t.cache, subject, from, ?slots[0])) { brk; }
+        val match_start: usize = slots[0];
+        val match_end:   usize = slots[1];
+        if (match_start > last) {
+            val len: usize = match_start - last;
+            memory.copy[u8](?out[pos], ?t.text[last], len);
+            pos = pos + len;
+        }
+        val key_start: usize = slots[2];
+        val key_end:   usize = slots[3];
+        if (key_end > key_start) {
+            pos = substitute(t, out, pos, key_start, key_end - key_start);
+        }
+        last = match_end;
+        from = match_end;
+        if (from >= t.text_size) { brk; }
+    }
+    if (last < t.text_size) {
+        val len: usize = t.text_size - last;
+        memory.copy[u8](?out[pos], ?t.text[last], len);
+        pos = pos + len;
+    }
+    finish(t, out, cap, pos);
+}
+
+fun parse_run(b: *Bench, iteration: i64) {
+    val t: *Template = b.state;
+    if (t.text == nil) { ret; }
+    val cap:  usize = (t.text_size::f64 * 1.5)::usize + 1;
+    val out:  *u8   = helper.make[u8](cap);
+    val text: *u8   = t.text;
+    val len:  usize = t.text_size;
+    var pos:  usize = 0;
+    var i:    usize = 0;
+    for (i < len) {
+        if (i + 1 < len && text[i] == '{' && text[i + 1] == '{') {
+            var j: usize = i + 2;
+            for (j + 1 < len) {
+                if (text[j] == '}' && text[j + 1] == '}') { brk; }
+                j = j + 1;
+            }
+            if (j + 1 < len) {
+                pos = substitute(t, out, pos, i + 2, j - i - 2);
+                i   = j + 2;
+                cnt;
+            }
+        }
+        out[pos] = text[i];
+        pos      = pos + 1;
+        i        = i + 1;
+    }
+    finish(t, out, cap, pos);
+}
+
+fun checksum(b: *Bench) u32 {
+    val t: *Template = b.state;
+    ret t.checksum + helper.checksum_string(t.rendered);
+}
+
+fun cleanup(b: *Bench) {
+    val t: *Template = b.state;
+    helper.free[u8](t.text, t.text_cap);
+    helper.free[u8](t.rendered, t.rendered_cap);
+    clear_vars(t);
+    if (t.re_ready) {
+        api.cache_dnit(?t.cache);
+        api.dnit(?t.re);
+    }
+    helper.free[Template](t, 1);
+}
+
+fun regex_create(b: *Bench) {
+    b.state    = helper.zmake[Template](1);
+    b.prepare  = regex_prepare;
+    b.run      = regex_run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+fun parse_create(b: *Bench) {
+    b.state    = helper.zmake[Template](1);
+    b.prepare  = base_prepare;
+    b.run      = parse_run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Template::Regex", regex_create);
+    benchmark.add("Template::Parse", parse_create);
+}

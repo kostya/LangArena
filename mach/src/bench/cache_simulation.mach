@@ -1,0 +1,221 @@
+use A: std.allocator;
+use std.collections.map;
+use std.collections.map.Map;
+use std.format;
+use std.io.writer;
+use std.system.panic.panic;
+use std.types.bool.bool;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Node {
+    key:       str;
+    value:     str;
+    timestamp: i64;
+    prev:      *Node;
+    next:      *Node;
+}
+
+rec Cache {
+    head:     *Node;
+    tail:     *Node;
+    table:    Map[str, *Node];
+    capacity: usize;
+    size:     usize;
+    time:     i64;
+}
+
+rec CacheSim {
+    result:      u32;
+    values_size: i64;
+    cache_size:  i64;
+    hits:        i64;
+    misses:      i64;
+    cache:       *Cache;
+}
+
+fun dup(s: str) str {
+    val n: usize = str_len(s);
+    val d: *u8   = helper.make[u8](n + 1);
+    var i: usize = 0;
+    for (i <= n) {
+        d[i] = s[i];
+        i    = i + 1;
+    }
+    ret d;
+}
+
+fun release(s: str) {
+    helper.free[u8](s, str_len(s) + 1);
+}
+
+fun cache_new(capacity: usize) *Cache {
+    val c: *Cache = helper.make[Cache](1);
+    c.head     = nil;
+    c.tail     = nil;
+    c.table    = map.init[str, *Node](?helper.alloc);
+    c.capacity = capacity;
+    c.size     = 0;
+    c.time     = 0;
+    ret c;
+}
+
+fun move_to_front(c: *Cache, node: *Node) {
+    if (node == c.head)   { ret; }
+    if (node.prev != nil) { node.prev.next = node.next; }
+    if (node.next != nil) { node.next.prev = node.prev; }
+    if (node == c.tail)   { c.tail = node.prev; }
+    node.prev = nil;
+    node.next = c.head;
+    if (c.head != nil) { c.head.prev = node; }
+    c.head = node;
+    if (c.tail == nil) { c.tail = node; }
+}
+
+fun find(c: *Cache, key: str) *Node {
+    var k:   str         = key;
+    val got: opt[**Node] = map.get[str, *Node](?c.table, ?k);
+    if (sel got.none) { ret nil; }
+    ret @got.some;
+}
+
+fun cache_get(c: *Cache, key: str) *Node {
+    val node: *Node = find(c, key);
+    if (node != nil) {
+        move_to_front(c, node);
+        c.time         = c.time + 1;
+        node.timestamp = c.time;
+    }
+    ret node;
+}
+
+fun remove_oldest(c: *Cache) {
+    if (c.tail == nil) { ret; }
+    val oldest: *Node = c.tail;
+    var k:      str   = oldest.key;
+    map.remove[str, *Node](?c.table, ?k);
+    if (oldest.prev != nil) { oldest.prev.next = oldest.next; }
+    if (oldest.next != nil) { oldest.next.prev = oldest.prev; }
+    if (c.head == oldest)   { c.head = oldest.next; }
+    if (c.tail == oldest)   { c.tail = oldest.prev; }
+    release(oldest.key);
+    release(oldest.value);
+    helper.free[Node](oldest, 1);
+    c.size = c.size - 1;
+}
+
+fun cache_put(c: *Cache, key: str, value: str) {
+    val found: *Node = find(c, key);
+    if (found != nil) {
+        release(found.value);
+        found.value = dup(value);
+        move_to_front(c, found);
+        c.time          = c.time + 1;
+        found.timestamp = c.time;
+        ret;
+    }
+    if (c.size >= c.capacity) { remove_oldest(c); }
+
+    val node: *Node = helper.make[Node](1);
+    node.key       = dup(key);
+    node.value     = dup(value);
+    c.time         = c.time + 1;
+    node.timestamp = c.time;
+    node.prev      = nil;
+    node.next      = nil;
+    val added: res[bool, A.Error] = map.insert[str, *Node](?c.table, node.key, node);
+    if (sel added.err) { panic("cache_simulation: out of memory\n"); }
+
+    node.next = c.head;
+    if (c.head != nil) { c.head.prev = node; }
+    c.head = node;
+    if (c.tail == nil) { c.tail = node; }
+    c.size = c.size + 1;
+}
+
+fun cache_free(c: *Cache) {
+    var node: *Node = c.head;
+    for (node != nil) {
+        val next: *Node = node.next;
+        release(node.key);
+        release(node.value);
+        helper.free[Node](node, 1);
+        node = next;
+    }
+    map.dnit[str, *Node](?c.table);
+    helper.free[Cache](c, 1);
+}
+
+fun prepare(b: *Bench) {
+    val s: *CacheSim = b.state;
+    s.values_size = helper.config_i64(b.name, "values");
+    if (s.values_size <= 0) { s.values_size = 2000; }
+    s.cache_size = helper.config_i64(b.name, "size");
+    if (s.cache_size <= 0) { s.cache_size = 1000; }
+    s.result = 5432;
+    s.hits   = 0;
+    s.misses = 0;
+    s.cache  = cache_new(s.cache_size::usize);
+}
+
+fun text(buf: *[32]u8, mem: *writer.Memory, fmt: str, n: i64) str {
+    var w:    writer.Writer                  = writer.memory(mem, ?buf[0][0], 32);
+    val done: res[usize, format.FormatError] = format.format(?w, fmt, n);
+    ret writer.memory_text(mem);
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s:  *CacheSim = b.state;
+    val id: i32       = iteration::i32;
+    var i:  i32       = 0;
+    for (i < 1000) {
+        var key_buf:   [32]u8;
+        var key_mem:   writer.Memory;
+        var value_buf: [32]u8;
+        var value_mem: writer.Memory;
+        val key:       str = text(?key_buf, ?key_mem, "item_{}", helper.next_int(s.values_size::u32)::i64);
+        if (cache_get(s.cache, key) != nil) {
+            s.hits = s.hits + 1;
+            cache_put(s.cache, key, text(?value_buf, ?value_mem, "updated_{}", id::i64));
+        }
+        or {
+            s.misses = s.misses + 1;
+            cache_put(s.cache, key, text(?value_buf, ?value_mem, "new_{}", id::i64));
+        }
+        i = i + 1;
+    }
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *CacheSim = b.state;
+    var r: u32       = s.result;
+    r = ((r::i64 << 5) + s.hits::u32::i64)::u32;
+    r = ((r::i64 << 5) + s.misses::u32::i64)::u32;
+    r = ((r::i64 << 5) + s.cache.size::u32::i64)::u32;
+    ret r;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *CacheSim = b.state;
+    if (s.cache != nil) { cache_free(s.cache); }
+    helper.free[CacheSim](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[CacheSim](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Etc::CacheSimulation", create);
+}

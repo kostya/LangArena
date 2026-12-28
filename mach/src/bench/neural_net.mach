@@ -1,0 +1,278 @@
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.types.size.usize;
+
+use math.scalar;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val LEARNING_RATE: f64 = 1.0;
+val MOMENTUM:      f64 = 0.3;
+val TRAIN_RATE:    f64 = 0.3;
+
+rec Synapse {
+    weight:      f64;
+    prev_weight: f64;
+    source:      *Neuron;
+    dest:        *Neuron;
+}
+
+rec Neuron {
+    synapses_in:    Vector[*Synapse];
+    synapses_out:   Vector[*Synapse];
+    threshold:      f64;
+    prev_threshold: f64;
+    error:          f64;
+    output:         f64;
+}
+
+rec Network {
+    neurons:       *Neuron;
+    total:         usize;
+    input_layer:   *i32;
+    input_count:   usize;
+    hidden_layer:  *i32;
+    hidden_count:  usize;
+    output_layer:  *i32;
+    output_count:  usize;
+    synapses:      *Synapse;
+    synapse_count: usize;
+    synapse_cap:   usize;
+}
+
+rec NeuralNet {
+    net: *Network;
+}
+
+fun neuron_init(n: *Neuron) {
+    val r: f64 = helper.next_float(1.0);
+    n.threshold      = r * 2.0 - 1.0;
+    n.prev_threshold = n.threshold;
+    n.output         = 0.0;
+    n.error          = 0.0;
+    n.synapses_in    = vector.init[*Synapse](?helper.alloc);
+    n.synapses_out   = vector.init[*Synapse](?helper.alloc);
+}
+
+fun derivative(n: *Neuron) f64 {
+    ret n.output * (1.0 - n.output);
+}
+
+fun calculate_output(n: *Neuron) {
+    var activation: f64   = 0.0;
+    var i:          usize = 0;
+    for (i < n.synapses_in.len) {
+        val s: *Synapse = n.synapses_in.data[i];
+        activation = activation + s.weight * s.source.output;
+        i          = i + 1;
+    }
+    activation = activation - n.threshold;
+    n.output   = 1.0 / (1.0 + scalar.exp_f64(-activation));
+}
+
+fun update_weights(n: *Neuron) {
+    var i: usize = 0;
+    for (i < n.synapses_in.len) {
+        val s:    *Synapse = n.synapses_in.data[i];
+        val temp: f64      = s.weight;
+        s.weight      = s.weight + ((TRAIN_RATE * LEARNING_RATE * n.error * s.source.output) + (MOMENTUM * (s.weight - s.prev_weight)));
+        s.prev_weight = temp;
+        i             = i + 1;
+    }
+    val temp: f64 = n.threshold;
+    n.threshold      = n.threshold + ((TRAIN_RATE * LEARNING_RATE * n.error * -1.0) + (MOMENTUM * (n.threshold - n.prev_threshold)));
+    n.prev_threshold = temp;
+}
+
+fun output_train(n: *Neuron, target: f64) {
+    n.error = (target - n.output) * derivative(n);
+    update_weights(n);
+}
+
+fun hidden_train(n: *Neuron) {
+    var sum: f64   = 0.0;
+    var i:   usize = 0;
+    for (i < n.synapses_out.len) {
+        val s: *Synapse = n.synapses_out.data[i];
+        sum = sum + s.prev_weight * s.dest.error;
+        i   = i + 1;
+    }
+    n.error = sum * derivative(n);
+    update_weights(n);
+}
+
+fun connect(net: *Network, source: *Neuron, dest: *Neuron) {
+    val s: *Synapse = ?net.synapses[net.synapse_count];
+    net.synapse_count = net.synapse_count + 1;
+    val r: f64 = helper.next_float(1.0);
+    s.weight      = r * 2.0 - 1.0;
+    s.prev_weight = s.weight;
+    s.source      = source;
+    s.dest        = dest;
+    helper.push[*Synapse](?source.synapses_out, s);
+    helper.push[*Synapse](?dest.synapses_in, s);
+}
+
+fun layer_new(first: usize, count: usize) *i32 {
+    val layer: *i32  = helper.make[i32](count);
+    var i:     usize = 0;
+    for (i < count) {
+        layer[i] = (first + i)::i32;
+        i        = i + 1;
+    }
+    ret layer;
+}
+
+fun network_new(inputs: usize, hidden: usize, outputs: usize) *Network {
+    val net: *Network = helper.make[Network](1);
+    net.total   = inputs + hidden + outputs;
+    net.neurons = helper.make[Neuron](net.total);
+    var i: usize = 0;
+    for (i < net.total) {
+        neuron_init(?net.neurons[i]);
+        i = i + 1;
+    }
+    net.input_count   = inputs;
+    net.hidden_count  = hidden;
+    net.output_count  = outputs;
+    net.input_layer   = layer_new(0, inputs);
+    net.hidden_layer  = layer_new(inputs, hidden);
+    net.output_layer  = layer_new(inputs + hidden, outputs);
+    net.synapse_count = 0;
+    net.synapse_cap   = inputs * hidden + hidden * outputs;
+    net.synapses      = helper.make[Synapse](net.synapse_cap);
+
+    i = 0;
+    for (i < inputs) {
+        var j: usize = 0;
+        for (j < hidden) {
+            connect(net, ?net.neurons[net.input_layer[i]], ?net.neurons[net.hidden_layer[j]]);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    for (i < hidden) {
+        var j: usize = 0;
+        for (j < outputs) {
+            connect(net, ?net.neurons[net.hidden_layer[i]], ?net.neurons[net.output_layer[j]]);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    ret net;
+}
+
+fun network_free(net: *Network) {
+    var i: usize = 0;
+    for (i < net.total) {
+        vector.dnit[*Synapse](?net.neurons[i].synapses_in);
+        vector.dnit[*Synapse](?net.neurons[i].synapses_out);
+        i = i + 1;
+    }
+    helper.free[Neuron](net.neurons, net.total);
+    helper.free[i32](net.input_layer, net.input_count);
+    helper.free[i32](net.hidden_layer, net.hidden_count);
+    helper.free[i32](net.output_layer, net.output_count);
+    helper.free[Synapse](net.synapses, net.synapse_cap);
+    helper.free[Network](net, 1);
+}
+
+fun network_output(net: *Network) f64 {
+    ret net.neurons[net.output_layer[0]].output;
+}
+
+fun feed_forward(net: *Network, inputs: *[2]f64) {
+    var i: usize = 0;
+    for (i < net.input_count) {
+        net.neurons[net.input_layer[i]].output = inputs[0][i];
+        i                                      = i + 1;
+    }
+    i = 0;
+    for (i < net.hidden_count) {
+        calculate_output(?net.neurons[net.hidden_layer[i]]);
+        i = i + 1;
+    }
+    i = 0;
+    for (i < net.output_count) {
+        calculate_output(?net.neurons[net.output_layer[i]]);
+        i = i + 1;
+    }
+}
+
+fun train(net: *Network, inputs: *[2]f64, targets: *[1]f64) {
+    feed_forward(net, inputs);
+    var i: usize = 0;
+    for (i < net.output_count) {
+        output_train(?net.neurons[net.output_layer[i]], targets[0][i]);
+        i = i + 1;
+    }
+    i = 0;
+    for (i < net.hidden_count) {
+        hidden_train(?net.neurons[net.hidden_layer[i]]);
+        i = i + 1;
+    }
+}
+
+fun prepare(b: *Bench) {
+    val s: *NeuralNet = b.state;
+    if (s.net != nil) { network_free(s.net); }
+    s.net = network_new(2, 10, 1);
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s:     *NeuralNet = b.state;
+    var in_00: [2]f64     = [2]f64{0.0, 0.0};
+    var in_10: [2]f64     = [2]f64{1.0, 0.0};
+    var in_01: [2]f64     = [2]f64{0.0, 1.0};
+    var in_11: [2]f64     = [2]f64{1.0, 1.0};
+    var out_0: [1]f64     = [1]f64{0.0};
+    var out_1: [1]f64     = [1]f64{1.0};
+    var iter:  i32        = 0;
+    for (iter < 1000) {
+        train(s.net, ?in_00, ?out_0);
+        train(s.net, ?in_10, ?out_1);
+        train(s.net, ?in_01, ?out_1);
+        train(s.net, ?in_11, ?out_0);
+        iter = iter + 1;
+    }
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *NeuralNet = b.state;
+    if (s.net == nil) { ret 0; }
+    var in_00: [2]f64 = [2]f64{0.0, 0.0};
+    var in_01: [2]f64 = [2]f64{0.0, 1.0};
+    var in_10: [2]f64 = [2]f64{1.0, 0.0};
+    var in_11: [2]f64 = [2]f64{1.0, 1.0};
+    var sum:   f64    = 0.0;
+    feed_forward(s.net, ?in_00);
+    sum = sum + network_output(s.net);
+    feed_forward(s.net, ?in_01);
+    sum = sum + network_output(s.net);
+    feed_forward(s.net, ?in_10);
+    sum = sum + network_output(s.net);
+    feed_forward(s.net, ?in_11);
+    sum = sum + network_output(s.net);
+    ret helper.checksum_f64(sum);
+}
+
+fun cleanup(b: *Bench) {
+    val s: *NeuralNet = b.state;
+    if (s.net != nil) { network_free(s.net); }
+    helper.free[NeuralNet](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[NeuralNet](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Etc::NeuralNet", create);
+}

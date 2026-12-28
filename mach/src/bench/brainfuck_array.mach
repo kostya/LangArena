@@ -1,0 +1,204 @@
+use A: std.allocator;
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.memory;
+use std.system.panic.panic;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec Program {
+    code:  *u8;
+    cap:   usize;
+    len:   i32;
+    jumps: *i32;
+}
+
+rec BfArray {
+    program: Program;
+    warmup:  Program;
+    result:  u32;
+}
+
+fun is_command(c: u8) u1 {
+    ret c == '[' || c == ']' || c == '<' || c == '>' || c == '+' || c == '-' || c == ',' || c == '.';
+}
+
+fun filter_commands(p: *Program, text: str) {
+    val n: usize = str_len(text);
+    p.cap  = n + 1;
+    p.code = helper.make[u8](p.cap);
+    var len: i32   = 0;
+    var i:   usize = 0;
+    for (i < n) {
+        val c: u8 = text[i];
+        if (is_command(c)) {
+            p.code[len] = c;
+            len         = len + 1;
+        }
+        i = i + 1;
+    }
+    p.code[len] = 0;
+    p.len       = len;
+}
+
+fun build_jumps(p: *Program) {
+    val len: i32 = p.len;
+    p.jumps = helper.zmake[i32](len::usize);
+    val stack: *i32 = helper.make[i32]((len / 2 + 1)::usize);
+    var top:   i32  = -1;
+    var pc:    i32  = 0;
+    for (pc < len) {
+        val c: u8 = p.code[pc];
+        if (c == '[') {
+            top        = top + 1;
+            stack[top] = pc;
+        }
+        or (c == ']') {
+            if (top >= 0) {
+                val left: i32 = stack[top];
+                top           = top - 1;
+                p.jumps[left] = pc;
+                p.jumps[pc]   = left;
+            }
+        }
+        pc = pc + 1;
+    }
+    helper.free[i32](stack, (len / 2 + 1)::usize);
+}
+
+fun program_make(text: str) Program {
+    var p: Program;
+    filter_commands(?p, text);
+    if (p.len > 0) { build_jumps(?p); }
+    ret p;
+}
+
+fun program_free(p: *Program) {
+    helper.free[u8](p.code, p.cap);
+    if (p.len > 0) { helper.free[i32](p.jumps, p.len::usize); }
+}
+
+rec Tape {
+    cells: Vector[u8];
+    pos:   usize;
+}
+
+val TAPE: usize = 30000;
+
+fun tape_init(t: *Tape) {
+    t.cells = vector.init[u8](?helper.alloc);
+    t.pos   = 0;
+    val grown: res[usize, A.Error] = vector.reserve[u8](?t.cells, TAPE);
+    if (sel grown.err) { panic("brainfuck: out of memory\n"); }
+    memory.fill[u8](t.cells.data, 0, TAPE);
+    vector.commit[u8](?t.cells, TAPE);
+}
+
+fun tape_free(t: *Tape) {
+    vector.dnit[u8](?t.cells);
+}
+
+fun tape_get(t: *Tape) u8 {
+    ret t.cells.data[t.pos];
+}
+
+fun tape_inc(t: *Tape) {
+    t.cells.data[t.pos] = t.cells.data[t.pos] + 1;
+}
+
+fun tape_dec(t: *Tape) {
+    t.cells.data[t.pos] = t.cells.data[t.pos] - 1;
+}
+
+fun tape_right(t: *Tape) {
+    t.pos = t.pos + 1;
+    if (t.pos >= t.cells.len) { helper.push[u8](?t.cells, 0); }
+}
+
+fun tape_left(t: *Tape) {
+    if (t.pos > 0) { t.pos = t.pos - 1; }
+}
+
+fun execute(p: *Program) u32 {
+    if (p.len == 0 || p.jumps == nil) { ret 0; }
+    var tape: Tape;
+    tape_init(?tape);
+    var pc:     i32 = 0;
+    var result: u32 = 0;
+    for (pc < p.len) {
+        val c: u8 = p.code[pc];
+        if (c == '+') { tape_inc(?tape); }
+        or (c == '-') { tape_dec(?tape); }
+        or (c == '>') { tape_right(?tape); }
+        or (c == '<') { tape_left(?tape); }
+        or (c == '[') {
+            if (tape_get(?tape) == 0) { pc = p.jumps[pc]; }
+        }
+        or (c == ']') {
+            if (tape_get(?tape) != 0) { pc = p.jumps[pc]; }
+        }
+        or (c == '.') { result = (result << 2) + tape_get(?tape)::u32; }
+        pc = pc + 1;
+    }
+    tape_free(?tape);
+    ret result;
+}
+
+fun prepare(b: *Bench) {
+    val s: *BfArray = b.state;
+    s.program = program_make(helper.config_s(b.name, "program"));
+    s.warmup  = program_make(helper.config_s(b.name, "warmup_program"));
+    s.result  = 0;
+}
+
+fun warmup(b: *Bench) {
+    val s: *BfArray = b.state;
+    if (s.warmup.len == 0) { ret; }
+    var n: i64 = helper.config_i64(b.name, "warmup_iterations");
+    if (n == 0) {
+        n = benchmark.iterations(b) / 5;
+        if (n < 1) { n = 1; }
+    }
+    var i: i64 = 0;
+    for (i < n) {
+        execute(?s.warmup);
+        i = i + 1;
+    }
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *BfArray = b.state;
+    if (iteration == 0) { s.result = 0; }
+    s.result = s.result + execute(?s.program);
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *BfArray = b.state;
+    ret s.result;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *BfArray = b.state;
+    program_free(?s.program);
+    program_free(?s.warmup);
+    helper.free[BfArray](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[BfArray](1);
+    b.prepare  = prepare;
+    b.warmup   = warmup;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("Brainfuck::Array", create);
+}

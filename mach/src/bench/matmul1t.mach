@@ -1,0 +1,235 @@
+use std.print;
+use std.sync.thread;
+use std.types.size.usize;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+def Matrix: **f64;
+
+rec Matmul {
+    n:       i64;
+    result:  u32;
+    a:       Matrix;
+    b:       Matrix;
+    threads: i32;
+}
+
+fun matgen(n: i32) Matrix {
+    val tmp: f64    = 1.0 / n::f64 / n::f64;
+    val a:   Matrix = helper.make[*f64](n::usize);
+    var i:   i32    = 0;
+    for (i < n) {
+        a[i] = helper.make[f64](n::usize);
+        var j: i32 = 0;
+        for (j < n) {
+            a[i][j] = tmp * (i - j)::f64 * (i + j)::f64;
+            j       = j + 1;
+        }
+        i = i + 1;
+    }
+    ret a;
+}
+
+fun free_matrix(a: Matrix, n: i32) {
+    if (a == nil) { ret; }
+    var i: i32 = 0;
+    for (i < n) {
+        helper.free[f64](a[i], n::usize);
+        i = i + 1;
+    }
+    helper.free[*f64](a, n::usize);
+}
+
+fun transpose(b: Matrix, n: i32) Matrix {
+    val t: Matrix = helper.make[*f64](n::usize);
+    var j: i32    = 0;
+    for (j < n) {
+        t[j] = helper.make[f64](n::usize);
+        var i: i32 = 0;
+        for (i < n) {
+            t[j][i] = b[i][j];
+            i       = i + 1;
+        }
+        j = j + 1;
+    }
+    ret t;
+}
+
+fun matmul_sequential(a: Matrix, b: Matrix, n: i32) Matrix {
+    val bt: Matrix = transpose(b, n);
+    val c:  Matrix = helper.make[*f64](n::usize);
+    var i:  i32    = 0;
+    for (i < n) {
+        c[i] = helper.make[f64](n::usize);
+        val ai: *f64 = a[i];
+        var j:  i32  = 0;
+        for (j < n) {
+            var s:   f64  = 0.0;
+            val btj: *f64 = bt[j];
+            var k:   i32  = 0;
+            for (k < n) {
+                s = s + ai[k] * btj[k];
+                k = k + 1;
+            }
+            c[i][j] = s;
+            j       = j + 1;
+        }
+        i = i + 1;
+    }
+    free_matrix(bt, n);
+    ret c;
+}
+
+rec Rows {
+    a:     Matrix;
+    bt:    Matrix;
+    c:     Matrix;
+    n:     i32;
+    start: i32;
+    end:   i32;
+}
+
+fun rows(arg: *u8) {
+    val d: *Rows = arg::*Rows;
+    var i: i32   = d.start;
+    for (i < d.end) {
+        val ai: *f64 = d.a[i];
+        val ci: *f64 = d.c[i];
+        var j:  i32  = 0;
+        for (j < d.n) {
+            var sum: f64  = 0.0;
+            val btj: *f64 = d.bt[j];
+            var k:   i32  = 0;
+            for (k < d.n) {
+                sum = sum + ai[k] * btj[k];
+                k   = k + 1;
+            }
+            ci[j] = sum;
+            j     = j + 1;
+        }
+        i = i + 1;
+    }
+}
+
+fun matmul_parallel(a: Matrix, b: Matrix, n: i32, count: i32) Matrix {
+    val handles: *thread.Thread = helper.zmake[thread.Thread](count::usize);
+    val work:    *Rows          = helper.make[Rows](count::usize);
+    val spawned: *u1            = helper.zmake[u1](count::usize);
+
+    val bt: Matrix = transpose(b, n);
+    val c:  Matrix = helper.make[*f64](n::usize);
+    var i:  i32    = 0;
+    for (i < n) {
+        c[i] = helper.zmake[f64](n::usize);
+        i    = i + 1;
+    }
+
+    val per: i32 = (n + count - 1) / count;
+    var t:   i32 = 0;
+    for (t < count) {
+        val d: *Rows = ?work[t];
+        d.a     = a;
+        d.bt    = bt;
+        d.c     = c;
+        d.n     = n;
+        d.start = t * per;
+        d.end   = d.start + per;
+        if (d.end > n || t == count - 1) { d.end = n; }
+        val made: thread.Operation = thread.spawn_with(rows, d::*u8, ?handles[t]);
+        if (sel made.err) {
+            print.eprintlnf("Failed to create thread {}", t);
+            rows(d::*u8);
+        }
+        or {
+            spawned[t] = 1;
+        }
+        t = t + 1;
+    }
+    t = 0;
+    for (t < count) {
+        if (spawned[t]) { thread.join(?handles[t]); }
+        t = t + 1;
+    }
+
+    free_matrix(bt, n);
+    helper.free[u1](spawned, count::usize);
+    helper.free[Rows](work, count::usize);
+    helper.free[thread.Thread](handles, count::usize);
+    ret c;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *Matmul = b.state;
+    ret s.result;
+}
+
+fun prepare(b: *Bench) {
+    val s: *Matmul = b.state;
+    val n: i32     = s.n::i32;
+    s.a      = matgen(n);
+    s.b      = matgen(n);
+    s.result = 0;
+}
+
+fun cleanup(b: *Bench) {
+    val s: *Matmul = b.state;
+    val n: i32     = s.n::i32;
+    free_matrix(s.a, n);
+    free_matrix(s.b, n);
+    helper.free[Matmul](s, 1);
+}
+
+fun take(s: *Matmul, c: Matrix, n: i32) {
+    val center: f64 = c[n >> 1][n >> 1];
+    free_matrix(c, n);
+    s.result = s.result + helper.checksum_f64(center);
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *Matmul = b.state;
+    val n: i32     = s.n::i32;
+    take(s, matmul_sequential(s.a, s.b, n), n);
+}
+
+fun run_parallel(b: *Bench, iteration: i64) {
+    val s: *Matmul = b.state;
+    val n: i32     = s.n::i32;
+    take(s, matmul_parallel(s.a, s.b, n, s.threads), n);
+}
+
+fun create(b: *Bench, threads: i32, run: fun(*Bench, i64)) {
+    val s: *Matmul = helper.zmake[Matmul](1);
+    s.n = helper.config_i64(b.name, "n");
+    if (s.n == 0) { s.n = 100; }
+    s.threads  = threads;
+    b.state    = s;
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+fun single_create(b: *Bench) {
+    create(b, 1, run);
+}
+
+fun t4_create(b: *Bench) {
+    create(b, 4, run_parallel);
+}
+
+fun t8_create(b: *Bench) {
+    create(b, 8, run_parallel);
+}
+
+fun t16_create(b: *Bench) {
+    create(b, 16, run_parallel);
+}
+
+pub fun register() {
+    benchmark.add("Matmul::Single", single_create);
+    benchmark.add("Matmul::T4", t4_create);
+    benchmark.add("Matmul::T8", t8_create);
+    benchmark.add("Matmul::T16", t16_create);
+}

@@ -479,6 +479,7 @@ function lang_color(lang) {
         'php': '#8892BF',
         'gossamer': '#38BDF8',
         'goose': '#D6CFC7',
+        'mach': '#00C853',
         'js': '#F7DF1E'
     };
 

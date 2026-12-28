@@ -1,0 +1,163 @@
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.format;
+use std.io.writer;
+use std.memory;
+use std.text.parse;
+use std.types.bool.bool;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+rec CsvParse {
+    text:   writer.Memory;
+    data:   str;
+    rows:   i64;
+    result: u32;
+}
+
+rec Point {
+    x: f64;
+    y: f64;
+    z: f64;
+}
+
+fun generate(m: *writer.Memory, rows: i64) str {
+    var w: writer.Writer = writer.memory_growing(m, ?helper.alloc);
+    var i: i64           = 0;
+    for (i < rows) {
+        val c:    u8  = 'A' + (i % 26)::u8;
+        val x:    f64 = helper.next_float(1.0);
+        val z:    f64 = helper.next_float(1.0);
+        val y:    f64 = helper.next_float(1.0);
+        var bx:   helper.FixedBuf;
+        var bz:   helper.FixedBuf;
+        var by:   helper.FixedBuf;
+        var flag: str = "false";
+        if (i % 2 == 0) { flag = "true"; }
+        val done: res[usize, format.FormatError] = format.format(?w, "\"point {:c}\\n, \"\"{}\"\"\",{},,{},\"[{}\\n, {}]\",{}\n", c, i % 100, helper.fixed(?bx, x, 10), helper.fixed(?bz, z, 10), flag, i % 100, helper.fixed(?by, y, 10));
+        i = i + 1;
+    }
+    ret writer.memory_text(m);
+}
+
+fun prepare(b: *Bench) {
+    val s: *CsvParse = b.state;
+    s.rows   = helper.config_i64(b.name, "rows");
+    s.data   = generate(?s.text, s.rows);
+    s.result = 0;
+}
+
+fun field_value(start: *u8, len: usize, value: *f64) bool {
+    var buf: [64]u8;
+    if (len >= 64) { ret 0; }
+    memory.copy[u8](?buf[0], start, len);
+    buf[len] = 0;
+    val got: res[f64, parse.ParseError] = parse.parse_f64_len(?buf[0], len);
+    @value = 0.0;
+    if (sel got.ok) { @value = got.ok; }
+    ret 1;
+}
+
+fun numeric(idx: i32) bool {
+    ret idx == 1 || idx == 3 || idx == 5;
+}
+
+fun end_row(points: *Vector[Point], values: *[6]f64, idx: *i32, start: *u8, len: usize) bool {
+    if (@idx < 6) {
+        if (numeric(@idx) && !field_value(start, len, ?values[0][@idx])) { ret 0; }
+        @idx = @idx + 1;
+    }
+    if (@idx >= 6) {
+        helper.push[Point](points, Point{x: values[0][1], y: values[0][5], z: values[0][3]});
+    }
+    ret 1;
+}
+
+fun parse_points(data: str, points: *Vector[Point]) i64 {
+    var idx:       i32   = 0;
+    var start:     usize = 0;
+    var in_quotes: bool  = 0;
+    var values:    [6]f64;
+    var s:         usize = 0;
+
+    for (data[s] != 0) {
+        val ch: u8 = data[s];
+        if (ch == '"') {
+            if (in_quotes && data[s + 1] == '"') {
+                s = s + 2;
+                cnt;
+            }
+            in_quotes = !in_quotes;
+            s         = s + 1;
+        }
+        or (ch == ',' && !in_quotes) {
+            if (numeric(idx) && !field_value(?data[start], s - start, ?values[idx])) { ret -1; }
+            idx   = idx + 1;
+            start = s + 1;
+            s     = s + 1;
+        }
+        or (ch == '\n' && !in_quotes) {
+            if (!end_row(points, ?values, ?idx, ?data[start], s - start)) { ret -1; }
+            idx   = 0;
+            start = s + 1;
+            s     = s + 1;
+        }
+        or {
+            s = s + 1;
+        }
+    }
+
+    if (start < s && idx > 0) {
+        if (!end_row(points, ?values, ?idx, ?data[start], s - start)) { ret -1; }
+    }
+    ret points.len::i64;
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *CsvParse = b.state;
+    if (s.data == nil) { ret; }
+    var points: Vector[Point] = vector.init[Point](?helper.alloc);
+    if (parse_points(s.data, ?points) > 0) {
+        var x_sum: f64   = 0.0;
+        var y_sum: f64   = 0.0;
+        var z_sum: f64   = 0.0;
+        var i:     usize = 0;
+        for (i < points.len) {
+            x_sum = x_sum + points.data[i].x;
+            y_sum = y_sum + points.data[i].y;
+            z_sum = z_sum + points.data[i].z;
+            i     = i + 1;
+        }
+        val len: f64 = points.len::f64;
+        s.result = s.result + helper.checksum_f64(x_sum / len) + helper.checksum_f64(y_sum / len) + helper.checksum_f64(z_sum / len);
+    }
+    vector.dnit[Point](?points);
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *CsvParse = b.state;
+    ret s.result + helper.checksum_string(s.data);
+}
+
+fun cleanup(b: *Bench) {
+    val s: *CsvParse = b.state;
+    writer.memory_dnit(?s.text);
+    helper.free[CsvParse](s, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[CsvParse](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("CSV::Parse", create);
+}

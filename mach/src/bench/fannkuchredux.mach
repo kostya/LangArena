@@ -1,0 +1,116 @@
+use arena.benchmark;
+use arena.benchmark.Bench;
+use arena.helper;
+
+val MAX_N: i32 = 32;
+
+rec Fannkuchredux {
+    n:      i64;
+    result: u32;
+}
+
+rec Outcome {
+    checksum:  i32;
+    max_flips: i32;
+}
+
+fun swap(a: *i32, b: *i32) {
+    val tmp: i32 = @a;
+    @a = @b;
+    @b = tmp;
+}
+
+fun calculate(n_in: i32) Outcome {
+    var perm1: [MAX_N]i32;
+    var perm:  [MAX_N]i32;
+    var count: [MAX_N]i32;
+    var n:     i32 = n_in;
+    if (n > MAX_N) { n = MAX_N; }
+
+    var i: i32 = 0;
+    for (i < n) {
+        perm1[i] = i;
+        i        = i + 1;
+    }
+
+    var out:        Outcome;
+    var perm_count: i32 = 0;
+    var r:          i32 = n;
+    for {
+        for (r > 1) {
+            count[r - 1] = r;
+            r            = r - 1;
+        }
+
+        i = 0;
+        for (i < n) {
+            perm[i] = perm1[i];
+            i       = i + 1;
+        }
+        var flips: i32 = 0;
+        var k:     i32 = perm[0];
+        for (k != 0) {
+            val k2: i32 = (k + 1) >> 1;
+            var a:  i32 = 0;
+            for (a < k2) {
+                swap(?perm[a], ?perm[k - a]);
+                a = a + 1;
+            }
+            flips = flips + 1;
+            k     = perm[0];
+        }
+
+        if (flips > out.max_flips) { out.max_flips = flips; }
+        if (perm_count % 2 == 0)   { out.checksum = out.checksum + flips; }
+        or                         { out.checksum = out.checksum - flips; }
+
+        for {
+            if (r == n) { ret out; }
+            val perm0: i32 = perm1[0];
+            var a:     i32 = 0;
+            for (a < r) {
+                perm1[a] = perm1[a + 1];
+                a        = a + 1;
+            }
+            perm1[r] = perm0;
+            count[r] = count[r] - 1;
+            if (count[r] > 0) { brk; }
+            r = r + 1;
+        }
+        perm_count = perm_count + 1;
+    }
+}
+
+fun prepare(b: *Bench) {
+    val s: *Fannkuchredux = b.state;
+    s.n = helper.config_i64(b.name, "n");
+    if (s.n == 0) { s.n = 12; }
+    s.result = 0;
+}
+
+fun run(b: *Bench, iteration: i64) {
+    val s: *Fannkuchredux = b.state;
+    val o: Outcome        = calculate(s.n::i32);
+    s.result = s.result + (o.checksum * 100 + o.max_flips):~u32;
+}
+
+fun checksum(b: *Bench) u32 {
+    val s: *Fannkuchredux = b.state;
+    ret s.result;
+}
+
+fun cleanup(b: *Bench) {
+    helper.free[Fannkuchredux](b.state, 1);
+}
+
+fun create(b: *Bench) {
+    b.state    = helper.zmake[Fannkuchredux](1);
+    b.prepare  = prepare;
+    b.run      = run;
+    b.checksum = checksum;
+    b.cleanup  = cleanup;
+}
+
+pub fun register() {
+    benchmark.add("CLBG::Fannkuchredux", create);
+}

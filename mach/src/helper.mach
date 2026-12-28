@@ -1,0 +1,400 @@
+use A: std.allocator;
+use std.allocator.arena;
+use std.allocator.heap;
+use std.collections.vector;
+use std.collections.vector.Vector;
+use fs: std.filesystem;
+use std.system.panic.panic;
+use std.text.parse;
+use std.types.bool.bool;
+use std.types.bool.false;
+use std.types.error.err;
+use std.types.option.opt;
+use std.types.result.res;
+use std.types.size.usize;
+use std.types.string.str;
+use std.types.string.str_len;
+
+use json.error.JsonError;
+use json_parse: json.parse;
+use json.value;
+use json.value.Value;
+
+pub var alloc: A.Allocator;
+
+var source: heap.Source;
+var region: heap.Heap;
+
+pub fun init() {
+    heap.native_source(?source);
+    val begun: err[A.Error] = heap.init(?region, ?source, 0);
+    if (sel begun.err) { panic("helper: heap init failed\n"); }
+    val made: err[A.Error] = heap.allocator(?alloc, ?region);
+    if (sel made.err) { panic("helper: heap allocator failed\n"); }
+}
+
+pub fun make[T](n: usize) *T {
+    val got: res[*T, A.Error] = A.allocate[T](?alloc, n);
+    if (sel got.err) { panic("helper: out of memory\n"); }
+    ret got.ok;
+}
+
+pub fun zmake[T](n: usize) *T {
+    val got: res[*T, A.Error] = A.zallocate[T](?alloc, n);
+    if (sel got.err) { panic("helper: out of memory\n"); }
+    ret got.ok;
+}
+
+pub fun free[T](p: *T, n: usize) {
+    if (p == nil) { ret; }
+    val done: err[A.Error] = A.deallocate[T](?alloc, p, n);
+    if (sel done.err) { panic("helper: free refused\n"); }
+}
+
+pub fun push[T](v: *Vector[T], x: T) {
+    val pushed: res[usize, A.Error] = vector.push[T](v, x);
+    if (sel pushed.err) { panic("helper: out of memory\n"); }
+}
+
+val IM:   u32 = 139968;
+val IA:   u32 = 3877;
+val IC:   u32 = 29573;
+val INIT: u32 = 42;
+
+var last: u32 = INIT;
+
+pub fun reset() {
+    last = INIT;
+}
+
+pub fun next_int(max: u32) u32 {
+    last = (last * IA + IC) % IM;
+    ret ((last::i64 * max::i64) / IM::i64)::u32;
+}
+
+pub fun next_int_range(from: u32, to: u32) u32 {
+    ret next_int(to - from + 1) + from;
+}
+
+pub fun next_float(max: f64) f64 {
+    last = (last * IA + IC) % IM;
+    ret max * last::f64 / IM::f64;
+}
+
+pub fun checksum_string(s: str) u32 {
+    ret checksum_bytes(s, str_len(s));
+}
+
+pub fun checksum_bytes(data: *u8, len: usize) u32 {
+    var hash: u32   = 5381;
+    var i:    usize = 0;
+    for (i < len) {
+        hash = (hash << 5) + hash + data[i]::u32;
+        i    = i + 1;
+    }
+    ret hash;
+}
+
+pub fun checksum_f64(v: f64) u32 {
+    var buf: FixedBuf;
+    ret checksum_string(fixed(?buf, v, 7));
+}
+
+pub val FIXED_CAP: usize = 352;
+pub def FixedBuf: [FIXED_CAP]u8;
+
+val LIMBS: usize = 36;
+
+fun limbs_decimal(l: *[LIMBS]u32, n_in: usize, out: *u8) usize {
+    var n:      usize = n_in;
+    var chunks: [40]u32;
+    var nc:     usize = 0;
+    for (n > 0) {
+        var rem: u64   = 0;
+        var i:   usize = n;
+        for (i > 0) {
+            i = i - 1;
+            val cur: u64 = (rem << 32) | l[0][i]::u64;
+            l[0][i] = (cur / 1000000000)::u32;
+            rem     = cur % 1000000000;
+        }
+        chunks[nc] = rem::u32;
+        nc         = nc + 1;
+        for (n > 0 && l[0][n - 1] == 0) { n = n - 1; }
+    }
+    if (nc == 0) {
+        out[0] = '0';
+        ret 1;
+    }
+    var len: usize = 0;
+    var c:   usize = nc;
+    for (c > 0) {
+        c = c - 1;
+        var digits: [9]u8;
+        var v:      u32   = chunks[c];
+        var k:      usize = 9;
+        for (k > 0) {
+            k         = k - 1;
+            digits[k] = '0' + (v % 10)::u8;
+            v         = v / 10;
+        }
+
+        var start: usize = 0;
+        if (c == nc - 1) {
+            for (start < 8 && digits[start] == '0') { start = start + 1; }
+        }
+        for (start < 9) {
+            out[len] = digits[start];
+            len      = len + 1;
+            start    = start + 1;
+        }
+    }
+    ret len;
+}
+
+fun put_text(out: *u8, at: usize, s: str) usize {
+    var n: usize = at;
+    var i: usize = 0;
+    for (s[i] != 0) {
+        out[n] = s[i];
+        n      = n + 1;
+        i      = i + 1;
+    }
+    ret n;
+}
+
+pub fun fixed(buf: *FixedBuf, v: f64, prec: u32) str {
+    val out:  *u8   = ?buf[0][0];
+    val bits: u64   = v:~u64;
+    val neg:  u1    = (bits >> 63) != 0;
+    val ex:   u64   = (bits >> 52) & 0x7ff;
+    val frac: u64   = bits & 0xF_FFFF_FFFF_FFFF;
+    var n:    usize = 0;
+    if (neg) {
+        out[0] = '-';
+        n      = 1;
+    }
+    if (ex == 0x7ff) {
+        if (frac != 0) { n = put_text(out, n, "nan"); }
+        or             { n = put_text(out, n, "inf"); }
+        out[n] = 0;
+        ret out;
+    }
+    var m: u64 = frac;
+    var e: i64 = -1074;
+    if (ex != 0) {
+        m = frac | (1u64 << 52);
+        e = ex::i64 - 1075;
+    }
+    var pow: u128 = 1;
+    var p:   u32  = 0;
+    for (p < prec) {
+        pow = pow * 10;
+        p   = p + 1;
+    }
+
+    val x:  u128  = m::u128 * pow;
+    var l:  [LIMBS]u32;
+    var nl: usize = 0;
+    if (e >= 0) {
+        val word:  usize = (e / 32)::usize;
+        val shift: u64   = (e % 32)::u64;
+        var carry: u64   = 0;
+        var i:     usize = 0;
+        for (i < 3) {
+            val part: u64 = ((x >> (32 * i)::u128) & 0xFFFF_FFFF)::u64;
+            val cur:  u64 = (part << shift) | carry;
+            l[word + i] = (cur & 0xFFFF_FFFF)::u32;
+            carry       = cur >> 32;
+            i           = i + 1;
+        }
+        l[word + 3] = carry::u32;
+        nl          = word + 4;
+    }
+    or {
+        val s: i64  = -e;
+        var q: u128 = 0;
+        if (s <= 100) {
+            q = x >> s::u128;
+            val r:    u128 = x & ((1u128 << s::u128) - 1);
+            val half: u128 = 1u128 << (s - 1)::u128;
+            if (r > half || (r == half && (q & 1) == 1)) { q = q + 1; }
+        }
+        var i: usize = 0;
+        for (i < 4) {
+            l[i] = ((q >> (32 * i)::u128) & 0xFFFF_FFFF)::u32;
+            i    = i + 1;
+        }
+        nl = 4;
+    }
+    for (nl > 0 && l[nl - 1] == 0) { nl = nl - 1; }
+    var digits: FixedBuf;
+    var nd:     usize = limbs_decimal(?l, nl, ?digits[0]);
+
+    val want: usize = prec::usize + 1;
+    if (nd < want) {
+        val pad: usize = want - nd;
+        var i:   usize = nd;
+        for (i > 0) {
+            i               = i - 1;
+            digits[i + pad] = digits[i];
+        }
+        i = 0;
+        for (i < pad) {
+            digits[i] = '0';
+            i         = i + 1;
+        }
+        nd = want;
+    }
+    val int_len: usize = nd - prec::usize;
+    var i:       usize = 0;
+    for (i < nd) {
+        if (i == int_len) {
+            out[n] = '.';
+            n      = n + 1;
+        }
+        out[n] = digits[i];
+        n      = n + 1;
+        i      = i + 1;
+    }
+    out[n] = 0;
+    ret out;
+}
+
+var config_text:  Vector[u8];
+var config_doc:   value.Document;
+var config_root:  Value;
+var config_ready: u1 = 0;
+var strings:      arena.Arena;
+var strings_a:    A.Allocator;
+
+var order: Vector[str];
+
+fun copy_str(p: *u8, len: usize) str {
+    val got: res[*u8, A.Error] = A.allocate[u8](?strings_a, len + 1);
+    if (sel got.err) { panic("helper: out of memory\n"); }
+    val s: *u8   = got.ok;
+    var i: usize = 0;
+    for (i < len) {
+        s[i] = p[i];
+        i    = i + 1;
+    }
+    s[len] = 0;
+    ret s;
+}
+
+pub fun load_config(path: str) {
+    val opened: err[A.Error] = arena.init(?strings, ?alloc, 0);
+    if (sel opened.err) { panic("helper: arena init failed\n"); }
+    val armed: err[A.Error] = arena.allocator(?strings_a, ?strings);
+    if (sel armed.err) { panic("helper: arena allocator failed\n"); }
+    order = vector.init[str](?alloc);
+
+    val read: res[Vector[u8], fs.FsError] = fs.read_bytes(?alloc, path);
+    if (sel read.err) {
+        panic("Cannot open config file\n");
+    }
+    config_text = read.ok;
+    val parsed: res[value.Document, JsonError] = json_parse.parse(config_text.data, config_text.len, ?alloc);
+    if (sel parsed.err) { panic("Error parsing JSON config\n"); }
+    config_doc   = parsed.ok;
+    config_root  = config_doc.root;
+    config_ready = 1;
+    if (!value.value_is_array(?config_root)) { ret; }
+    var i: usize = 0;
+    for (i < value.value_count(?config_root)) {
+        val item: opt[*Value] = value.value_get(?config_root, i);
+        if (sel item.some) {
+            val name: opt[*Value] = value.value_find(item.some, "name", 4);
+            if (sel name.some) {
+                val nv: *Value = name.some;
+                if (value.value_is_string(nv)) {
+                    var len: usize = 0;
+                    val p:   *u8   = value.value_string(nv, ?len);
+                    push[str](?order, copy_str(p, len));
+                }
+            }
+        }
+        i = i + 1;
+    }
+}
+
+pub fun free_config() {
+    if (config_ready == 0) { ret; }
+    val freed: err[A.Error] = value.dnit(?config_doc);
+    vector.dnit[u8](?config_text);
+    vector.dnit[str](?order);
+    arena.dnit(?strings);
+    config_ready = 0;
+}
+
+pub fun order_count() usize {
+    ret order.len;
+}
+
+pub fun order_name(i: usize) str {
+    ret order.data[i];
+}
+
+fun name_is(v: *Value, name: str) bool {
+    val got: opt[*Value] = value.value_find(v, "name", 4);
+    if (sel got.none)                     { ret false; }
+    if (!value.value_is_string(got.some)) { ret false; }
+    var len: usize = 0;
+    val p:   *u8   = value.value_string(got.some, ?len);
+    var i:   usize = 0;
+    for (i < len) {
+        if (name[i] == 0 || name[i] != p[i]) { ret false; }
+        i = i + 1;
+    }
+    ret name[len] == 0;
+}
+
+fun field(name: str, key: str) opt[*Value] {
+    if (config_ready == 0) { ret opt[*Value].none{}; }
+    if (value.value_is_object(?config_root)) {
+        val obj: opt[*Value] = value.value_find(?config_root, name, str_len(name));
+        if (sel obj.none) { ret opt[*Value].none{}; }
+        ret value.value_find(obj.some, key, str_len(key));
+    }
+    var i: usize = 0;
+    for (i < value.value_count(?config_root)) {
+        val item: opt[*Value] = value.value_get(?config_root, i);
+        if (sel item.some) {
+            val iv: *Value = item.some;
+            if (name_is(iv, name)) {
+                if (!value.value_is_object(iv)) { ret opt[*Value].none{}; }
+                ret value.value_find(iv, key, str_len(key));
+            }
+        }
+        i = i + 1;
+    }
+    ret opt[*Value].none{};
+}
+
+pub fun config_i64(name: str, key: str) i64 {
+    val got: opt[*Value] = field(name, key);
+    if (sel got.none) { ret 0; }
+    val v: *Value = got.some;
+    if (value.value_is_number(v)) {
+        if (value.value_is_float(v)) { ret value.value_float(v)::i64; }
+        ret value.value_number(v);
+    }
+    if (value.value_is_string(v)) {
+        var len: usize                      = 0;
+        val p:   *u8                        = value.value_string(v, ?len);
+        val n:   res[i64, parse.ParseError] = parse.parse_i64(copy_str(p, len), 10);
+        if (sel n.err) { ret 0; }
+        ret n.ok;
+    }
+    ret 0;
+}
+
+pub fun config_s(name: str, key: str) str {
+    val got: opt[*Value] = field(name, key);
+    if (sel got.none)                     { ret ""; }
+    if (!value.value_is_string(got.some)) { ret ""; }
+    var len: usize = 0;
+    val p:   *u8   = value.value_string(got.some, ?len);
+    ret copy_str(p, len);
+}
