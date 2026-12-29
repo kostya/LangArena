@@ -1,8 +1,8 @@
 # Zane
 
 All 50 LangArena workloads, ported from the Crystal reference. The manifest
-pins compiler **v0.69** and
-[`std`](https://github.com/zane-lang/std) **v0.23**, built from source. The port
+pins compiler **v0.80** and
+[`std`](https://github.com/zane-lang/std) **v0.33**, built from source. The port
 imports three of `std`'s packages: `core`, `math` and `regex`.
 
 ## Run
@@ -13,7 +13,7 @@ package links, then:
 
 ```sh
 cd zane
-zane toolchain install v0.69
+zane toolchain install v0.80
 zane fetch
 ./test.sh                    # all test.js checksums
 ./run                     # full run.js workloads
@@ -43,6 +43,10 @@ The quicksort, mergesort, hash maps, priority queue, parsers, neural network,
 graph/maze traversals, and four compression codecs are native Zane.
 The parallel matrix variants spawn 4, 8, or 16 row workers and configure the
 runtime pool before measurement.
+
+Every workload runs on the CPU, as in the other languages. `std` also has a
+`gpu` package, which the port does not import: a program that uses it needs a
+Vulkan driver at run time, which the suite's Docker images do not install.
 
 ## C boundary and layouts
 
@@ -78,7 +82,7 @@ TEST=1 ruby benchmarks.rb Zane
 PROD=1 ruby benchmarks.rb Zane
 ```
 
-The image pins CLI v0.26 with its SHA-256 and installs compiler v0.69.
+The image pins CLI v0.36 with its SHA-256 and installs compiler v0.80.
 The suite records both versions. Source-size measurements include bindings
 and exclude everything under `lib/arena/vendor`.
 
