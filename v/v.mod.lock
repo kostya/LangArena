@@ -1,0 +1,12 @@
+{
+    "version": 1,
+    "modules": {
+        "https://github.com/kostya/pcre2": {
+            "requested": "https://github.com/kostya/pcre2",
+            "resolved": "v0.0.0-20261217145449-31274260d13f",
+            "revision": "31274260d13f6ddc7e7826c5bdfa7062d88a2211",
+            "url": "https://github.com/kostya/pcre2",
+            "hash": "c08f204154b3143e67904b48091a73fc70191d3ca25f07087d87ce45dde4cb83"
+        }
+    }
+}

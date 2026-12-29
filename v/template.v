@@ -3,7 +3,7 @@ module template
 import benchmark
 import helper
 import strings
-import srackham.pcre2
+import kostya.pcre2
 
 const first_names = ['John', 'Jane', 'Bob', 'Alice', 'Charlie', 'Diana', 'Sarah', 'Mike']
 const last_names = ['Smith', 'Johnson', 'Brown', 'Taylor', 'Wilson', 'Davis', 'Miller', 'Jones']

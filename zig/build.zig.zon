@@ -3,8 +3,8 @@
     .version = "0.16.0",
     .dependencies = .{
         .csvzero = .{
-            .url = "git+https://github.com/peymanmortazavi/csv-zero.git?ref=HEAD#6581656637a2b8566005e21291573837771ce8ab",
-            .hash = "csvzero-0.2.0-YQXXvIDIAADbjoPq7oNGPvySMe7-wlvEuSD-0Y_7VwjE",
+            .url = "git+https://github.com/peymanmortazavi/csv-zero.git?ref=HEAD#31b5ecd51bf748509036963f9e77c2d08a30c72b",
+            .hash = "csvzero-0.2.0-YQXXvIHIAAAFNw8SUmDPobT-OvhlVI3do_2hOoQzTklY",
         },
     },
     .paths = .{""},

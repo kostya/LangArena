@@ -1,51 +1,22 @@
-use std::math
-use std::encoding::json
-use bench::Bench
-use config::Config
-use helper
+use {std::math, std::encoding::json, bench::Bench, config::Config, helper}
 
 type OptsMap = Map<String, (i64, bool)>
 
-struct Coordinate {
-    x: f64
-    y: f64
-    z: f64
-    name: String
-    opts: OptsMap
-}
+struct Coordinate { x: f64, y: f64, z: f64, name: String, opts: OptsMap }
 
-struct JsonData {
-    coordinates: Vec<Coordinate>
-    info: String
-}
+struct JsonData { coordinates: Vec<Coordinate> = #[], info: String = "some info" }
 
-pub struct JsonGenerate {
+pub struct JsonGenerate: Bench {
     n: i64
-    text: String
-    data: JsonData
-    result: u32
-    rng: helper::Rng
-}
+    text: String = ""
+    data: JsonData = JsonData {}
+    result: u32 = 0
+    rng: helper::Rng = helper::Rng::new()
 
-impl JsonGenerate {
-    pub fn new(cfg: Config) -> JsonGenerate { JsonGenerate::with_n(cfg.int("Json::Generate", "coords")) }
-
-    fn with_n(n: i64) -> JsonGenerate {
-        JsonGenerate {
-            n: n
-            text: ""
-            data: JsonData { coordinates: #[], info: "some info" }
-            result: 0
-            rng: helper::Rng::new()
-        }
-    }
+    pub fn new(cfg: Config) -> JsonGenerate { JsonGenerate { n: cfg.int("coords") } }
 
     fn round_to_8(value: f64) -> f64 { math::round(value * 100_000_000.0) / 100_000_000.0 }
 
-    pub fn get_result(&self) -> String { self.text }
-}
-
-impl Bench for JsonGenerate {
     fn prepare(&mut self) {
         let mut data: Vec<Coordinate> = #[]
         for _ in 0..self.n {
@@ -55,33 +26,32 @@ impl Bench for JsonGenerate {
 
             let name = f"{self.rng.next_float(1.0):.7} {self.rng.next_int(10_000)}"
 
-            let mut opts: OptsMap = Map::new()
-            opts.insert("1", (1, true))
-
-            data.push(Coordinate { x: x, y: y, z: z, name: name, opts: opts })
+            data.push(Coordinate { x, y, z, name, opts: { "1": (1, true) } })
         }
-        let json_data = JsonData { coordinates: data, info: "some info" }
-        self.data = json_data
+        self.data = JsonData { coordinates: data }
     }
 
-    fn run(&mut self, iteration_id: i64) {
-        self.text = json::encode(self.data)
+    fn run(&mut self, _: i64) {
+        self.text = json::encode(self.data).unwrap()
         if self.text.starts_with("{\"coordinates\":") { self.result += 1 }
     }
 
     fn checksum(&self) -> u32 { self.result }
 }
 
-pub struct JsonParseDom {
-    n: i64
-    text: String
-    result: u32
+fn generate_json(n: i64) -> String {
+    let mut generator = JsonGenerate { n }
+    generator.prepare()
+    generator.run(0)
+    generator.text
 }
 
-impl JsonParseDom {
-    pub fn new(cfg: Config) -> JsonParseDom {
-        JsonParseDom { n: cfg.int("Json::ParseDom", "coords"), text: "", result: 0 }
-    }
+pub struct JsonParseDom: Bench {
+    n: i64
+    text: String = ""
+    result: u32 = 0
+
+    pub fn new(cfg: Config) -> JsonParseDom { JsonParseDom { n: cfg.int("coords") } }
 
     fn calc(&self, text: String) -> (f64, f64, f64) {
         let document = json::parse(text).unwrap()
@@ -100,17 +70,10 @@ impl JsonParseDom {
 
         (x / len, y / len, z / len)
     }
-}
 
-impl Bench for JsonParseDom {
-    fn prepare(&mut self) {
-        let mut generator = JsonGenerate::with_n(self.n)
-        generator.prepare()
-        generator.run(0)
-        self.text = generator.get_result()
-    }
+    fn prepare(&mut self) { self.text = generate_json(self.n) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let x, y, z = self.calc(self.text)
         self.result +%= helper::checksum_f64(x) +% helper::checksum_f64(y) +% helper::checksum_f64(z)
     }
@@ -118,26 +81,16 @@ impl Bench for JsonParseDom {
     fn checksum(&self) -> u32 { self.result }
 }
 
-struct CoordinateData {
-    x: f64
-    y: f64
-    z: f64
-}
+struct CoordinateData { x: f64, y: f64, z: f64 }
 
-struct Coordinates {
-    coordinates: Vec<CoordinateData>
-}
+struct Coordinates { coordinates: Vec<CoordinateData> }
 
-pub struct JsonParseMapping {
+pub struct JsonParseMapping: Bench {
     n: i64
-    text: String
-    result: u32
-}
+    text: String = ""
+    result: u32 = 0
 
-impl JsonParseMapping {
-    pub fn new(cfg: Config) -> JsonParseMapping {
-        JsonParseMapping { n: cfg.int("Json::ParseMapping", "coords"), text: "", result: 0 }
-    }
+    pub fn new(cfg: Config) -> JsonParseMapping { JsonParseMapping { n: cfg.int("coords") } }
 
     fn calc(&self, text: String) -> CoordinateData {
         let data = json::decode::<Coordinates>(text).unwrap()
@@ -155,17 +108,10 @@ impl JsonParseMapping {
 
         CoordinateData { x: x / len, y: y / len, z: z / len }
     }
-}
 
-impl Bench for JsonParseMapping {
-    fn prepare(&mut self) {
-        let mut generator = JsonGenerate::with_n(self.n)
-        generator.prepare()
-        generator.run(0)
-        self.text = generator.get_result()
-    }
+    fn prepare(&mut self) { self.text = generate_json(self.n) }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let avg = self.calc(self.text)
         self.result +%= helper::checksum_f64(avg.x) +% helper::checksum_f64(avg.y) +%
             helper::checksum_f64(avg.z)

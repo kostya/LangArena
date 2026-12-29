@@ -2,6 +2,7 @@ FROM langarena:base
 
 ARG version
 
-RUN curl -fsSL https://bun.sh/install | bash -s "bun-v${version}" \
-    && ln -sf /root/.bun/bin/bun /usr/local/bin/bun
-
+RUN wget -O bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$version/bun-linux-x64-baseline.zip" \
+    && unzip bun.zip -d /opt \
+    && rm bun.zip
+ENV PATH="/opt/bun-linux-x64-baseline:$PATH"

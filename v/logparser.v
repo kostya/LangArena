@@ -3,7 +3,7 @@ module logparser
 import benchmark
 import helper
 import strings
-import srackham.pcre2
+import kostya.pcre2
 
 pub struct LogParser {
 	benchmark.BaseBenchmark

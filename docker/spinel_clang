@@ -1,9 +1,9 @@
 FROM langarena:base_clang
 
-ENV LC_ALL=C.UTF-8
-
 ARG version
-RUN git clone https://github.com/matz/spinel.git \
-	&& cd spinel && git reset --hard $version \
-	&& make deps && make -j 6
+RUN git clone --depth 1 --revision $version --single-branch \
+        https://github.com/matz/spinel.git \
+    && cd spinel \
+    && make deps && make -j 6
+
 ENV PATH=/opt/spinel:$PATH

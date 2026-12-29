@@ -3,15 +3,13 @@ module words;
 import benchmark;
 import helper;
 import std::io;
-import std::core::mem;
-import std::core::string;
 import std::collections::map;
 
 struct WordsData
 {
 	long words;
 	long word_len;
-	char* text;
+	String text;
 	usz text_size;
 	uint checksum_val;
 }
@@ -20,7 +18,8 @@ fn void words_data_init(WordsData* data)
 {
 	data.words = helper::helper_config_i64("Etc::Words", "words");
 	data.word_len = helper::helper_config_i64("Etc::Words", "word_len");
-	data.text = null;
+
+	data.text = "";
 	data.text_size = 0;
 	data.checksum_val = 0;
 }
@@ -29,47 +28,37 @@ fn void words_prepare(Benchmark* self)
 {
 	WordsData* data = (WordsData*)self.data;
 
-	mem::free(data.text);
-	data.text = null;
-
-	String chars   = "abcdefghijklmnopqrstuvwxyz";
-	int char_count = 26;
-
-	char** words_array = mem::alloc_array(char*, (usz)data.words);
-	sz total_len       = 0;
-
-	for (int i = 0; i < (int)data.words; i++)
+	if (data.text.len > 0)
 	{
-		int len    = (int)helper::helper_next_int((uint)data.word_len) + (int)helper::helper_next_int(3) + 3;
-		char* word = mem::alloc_array(char, (usz)(len + 1));
-		for (int j = 0; j < len; j++)
-		{
-			int idx = (int)helper::helper_next_int((uint)char_count);
-			word[j] = chars[idx];
-		}
-		word[len] = 0;
-		words_array[i] = word;
-		total_len += (sz)len + 1;
+		mem::free(data.text.ptr);
+		data.text = "";
+		data.text_size = 0;
 	}
 
-	char* buffer = mem::alloc_array(char, total_len + 1);
-	sz pos       = 0;
-	for (int i = 0; i < (int)data.words; i++)
+	String chars    = "abcdefghijklmnopqrstuvwxyz";
+	uint char_count = (uint)chars.len;
+
+	DString ds = dstring::new(mem);
+
+	for (long i = 0; i < data.words; i++)
 	{
-		sz word_len = ((ZString)words_array[i]).len();
-		mem::copy(buffer + pos, words_array[i], word_len);
-		pos += word_len;
+		int length = (int)helper::helper_next_int((uint)data.word_len) + (int)helper::helper_next_int(3) + 3;
+
+		for (int j = 0; j < length; j++)
+		{
+			uint idx = (uint)helper::helper_next_int(char_count);
+			ds.append_char(chars.ptr[idx]);
+		}
 		if (i < data.words - 1)
 		{
-			buffer[pos++] = ' ';
+			ds.append_char(' ');
 		}
-		mem::free(words_array[i]);
 	}
-	buffer[pos] = 0;
-	mem::free(words_array);
 
-	data.text = buffer;
-	data.text_size = (usz)pos;
+	data.text = ds.copy_str(mem);
+	data.text_size = data.text.len;
+
+	ds.free();
 }
 
 fn void words_run(Benchmark* self, int iteration_id)
@@ -79,23 +68,11 @@ fn void words_run(Benchmark* self, int iteration_id)
 	HashMap{String, int} frequencies;
 	frequencies.init(mem);
 
-	String text_str   = ((ZString)data.text).str_view();
-	Splitter splitter = text_str.tokenize(" ");
+	Splitter splitter = data.text.tokenize(" ");
 
 	while (try word = splitter.next())
 	{
-		if (word.len >= 3)
-		{
-			int? val = frequencies.get(word);
-			if (try v = val)
-			{
-				frequencies.set(word, v + 1);
-			}
-			else
-			{
-				frequencies.set(word, 1);
-			}
-		}
+		*frequencies.get_or_create_ref(word) += 1;
 	}
 
 	String max_word = "";
@@ -127,9 +104,12 @@ fn uint words_checksum(Benchmark* self)
 fn void words_cleanup(Benchmark* self)
 {
 	WordsData* data = (WordsData*)self.data;
-	mem::free(data.text);
-	data.text = null;
-	data.text_size = 0;
+	if (data.text.len > 0)
+	{
+		mem::free(data.text.ptr);
+		data.text = "";
+		data.text_size = 0;
+	}
 }
 
 fn Benchmark* words_create() @cname("Words_create") @export
