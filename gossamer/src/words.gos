@@ -1,28 +1,16 @@
-use bench::Bench
-use config::Config
-use helper
+use {bench::Bench, config::Config, helper}
 
-pub struct Words {
+pub struct Words: Bench {
     words: i64
     word_len: i64
-    text: String
-    result: u32
-    rng: helper::Rng
-}
+    text: String = ""
+    result: u32 = 0
+    rng: helper::Rng = helper::Rng::new()
 
-impl Words {
     pub fn new(cfg: Config) -> Words {
-        Words {
-            words: cfg.int("Etc::Words", "words")
-            word_len: cfg.int("Etc::Words", "word_len")
-            text: ""
-            result: 0
-            rng: helper::Rng::new()
-        }
+        Words { words: cfg.int("words"), word_len: cfg.int("word_len") }
     }
-}
 
-impl Bench for Words {
     fn prepare(&mut self) {
         let alphabet = "abcdefghijklmnopqrstuvwxyz"
         let mut text = String::with_capacity(self.words * (self.word_len + 1))
@@ -38,18 +26,13 @@ impl Bench for Words {
         self.text = text
     }
 
-    fn run(&mut self, iteration_id: i64) {
-        let mut frequencies: Map<String, i64> = Map::new()
+    fn run(&mut self, _: i64) {
+        let mut frequencies: Map<String, i64> = {}
         for word in self.text.split_whitespace() { frequencies.inc(word) }
 
-        let mut max_word = ""
-        let mut max_count = 0
-        if let Some(top) = frequencies.max_by_key(|entry| entry.1) {
-            max_word = top.0
-            max_count = top.1
-        }
+        let max_word, max_count = frequencies.max_by_key(|entry| entry.1).unwrap_or(("", 0))
 
-        self.result +%= max_count as u32 +% helper::checksum_str(max_word) +% frequencies.len() as u32
+        self.result +%= max_count as% u32 +% helper::checksum_str(max_word) +% frequencies.len() as% u32
     }
 
     fn checksum(&self) -> u32 { self.result }

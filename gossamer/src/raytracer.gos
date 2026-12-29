@@ -1,10 +1,10 @@
-use std::math
-use bench::Bench
-use config::Config
+use {std::math, bench::Bench, config::Config}
 
-struct Vector { x: f64, y: f64, z: f64 }
+struct Vector {
+    x: f64
+    y: f64
+    z: f64
 
-impl Vector {
     fn scale(&self, s: f64) -> Vector { Vector { x: self.x * s, y: self.y * s, z: self.z * s } }
 
     fn add(&self, other: Vector) -> Vector {
@@ -15,16 +15,16 @@ impl Vector {
         Vector { x: self.x - other.x, y: self.y - other.y, z: self.z - other.z }
     }
 
-    fn dot(&self, other: Vector) -> f64 {
-        self.x * other.x + self.y * other.y + self.z * other.z
-    }
+    fn dot(&self, other: Vector) -> f64 { self.x * other.x + self.y * other.y + self.z * other.z }
 
     fn normalize(&self) -> Vector { self.scale(1.0 / math::sqrt(self.dot(self))) }
 }
 
-struct Color { r: f64, g: f64, b: f64 }
+struct Color {
+    r: f64
+    g: f64
+    b: f64
 
-impl Color {
     fn scale(&self, s: f64) -> Color { Color { r: self.r * s, g: self.g * s, b: self.b * s } }
 
     fn add(&self, other: Color) -> Color {
@@ -48,31 +48,20 @@ fn scene() -> Vec<Sphere> {
 }
 
 fn key_light() -> Light {
-    Light {
-        position: Vector { x: 0.7, y: -1.0, z: 1.7 }
-        color: Color { r: 1.0, g: 1.0, b: 1.0 }
-    }
+    Light { position: Vector { x: 0.7, y: -1.0, z: 1.7 }, color: Color { r: 1.0, g: 1.0, b: 1.0 } }
 }
 
 const LUT: [char; 6] = ['.', '-', '+', '*', 'X', 'M']
 
-pub struct TextRaytracer {
+pub struct TextRaytracer: Bench {
     w: i64
     h: i64
     spheres: Vec<Sphere>
     light: Light
-    result: u32
-}
+    result: u32 = 0
 
-impl TextRaytracer {
     pub fn new(cfg: Config) -> TextRaytracer {
-        TextRaytracer {
-            w: cfg.int("Etc::TextRaytracer", "w")
-            h: cfg.int("Etc::TextRaytracer", "h")
-            spheres: scene()
-            light: key_light()
-            result: 0
-        }
+        TextRaytracer { w: cfg.int("w"), h: cfg.int("h"), spheres: scene(), light: key_light() }
     }
 
     fn intersect(&self, origin: Vector, dir: Vector, sphere: Sphere) -> Option<f64> {
@@ -100,12 +89,10 @@ impl TextRaytracer {
     fn shade_pixel(&self, origin: Vector, dir: Vector, sphere: Sphere, tval: f64) -> i64 {
         let point = origin.add(dir.scale(tval))
         let color = self.diffuse_shading(point, sphere)
-        (math::floor((color.r + color.g + color.b) / 3.0 * 6.0)) as i64
+        (math::floor((color.r + color.g + color.b) / 3.0 * 6.0)) as% i64
     }
-}
 
-impl Bench for TextRaytracer {
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         let fw = self.w as f64
         let fh = self.h as f64
         let origin = Vector { x: 0.0, y: 0.0, z: 0.0 }

@@ -3,9 +3,8 @@ module maze;
 import benchmark;
 import helper;
 import std::io;
-import std::core::mem;
-import std::core::string;
 import std::collections::priorityqueue;
+import std::collections::list;
 
 enum MazeCellKind
 {
@@ -102,14 +101,12 @@ fn Maze* maze_create(int width, int height)
 	maze.cells = mem::alloc_array(MazeCell*, (usz)height);
 	for (int y = 0; y < height; y++)
 	{
-		maze.cells[y] = mem::alloc_array(MazeCell, (usz)width);
+		maze.cells[y] = mem::new_array(MazeCell, (usz)width);
 		for (int x = 0; x < width; x++)
 		{
 			MazeCell* cell = &maze.cells[y][x];
-			cell.kind = MAZE_CELL_WALL;
 			cell.x = x;
 			cell.y = y;
-			cell.neighbor_count = 0;
 		}
 	}
 
@@ -138,14 +135,14 @@ fn void maze_reset(Maze* maze)
 
 fn void maze_dig(Maze* maze, MazeCell* start_cell)
 {
-	usz max_size     = (usz)(maze.width * maze.height);
-	MazeCell** stack = mem::alloc_array(MazeCell*, (sz)max_size);
-	usz stack_size   = 0;
-	stack[stack_size++] = start_cell;
+	usz max_size = (usz)(maze.width * maze.height);
+	List{MazeCell*} stack;
+	defer stack.free();
+	stack.push(start_cell);
 
-	while (stack_size > 0)
+	while (!stack.is_empty())
 	{
-		MazeCell* cell = stack[--stack_size];
+		MazeCell* cell = stack.pop()!!;
 
 		int walkable = 0;
 		for (int i = 0; i < cell.neighbor_count; i++)
@@ -165,17 +162,10 @@ fn void maze_dig(Maze* maze, MazeCell* start_cell)
 			MazeCell* n = cell.neighbors[i];
 			if (n.kind == MAZE_CELL_WALL)
 			{
-				if (stack_size >= max_size)
-				{
-					max_size *= 2;
-					stack = mem::realloc(stack, (sz)max_size * void*::size);
-				}
-				stack[stack_size++] = n;
+				stack.push(n);
 			}
 		}
 	}
-
-	mem::free(stack);
 }
 
 fn void maze_ensure_open_finish(Maze* maze, MazeCell* cell)
@@ -231,8 +221,8 @@ fn MazeCell* maze_middle_cell(Maze* maze)
 
 fn uint maze_checksum(Maze* maze)
 {
-	uint hasher = 2166136261UL;
-	uint prime  = 16777619UL;
+	uint hasher = 2166136261;
+	uint prime  = 16777619;
 
 	for (int y = 0; y < maze.height; y++)
 	{
@@ -253,10 +243,10 @@ fn void maze_free(Maze* maze)
 	if (!maze) return;
 	for (int y = 0; y < maze.height; y++)
 	{
-		mem::free(maze.cells[y]);
+		free(maze.cells[y]);
 	}
-	mem::free(maze.cells);
-	mem::free(maze);
+	free(maze.cells);
+	free(maze);
 }
 
 struct MazeGeneratorData
@@ -269,8 +259,6 @@ struct MazeGeneratorData
 
 fn void maze_generator_prepare(Benchmark* self)
 {
-	MazeGeneratorData* data = (MazeGeneratorData*)self.data;
-	data.result_val = 0;
 }
 
 fn void maze_generator_run(Benchmark* self, int iteration_id)
@@ -303,11 +291,8 @@ fn Benchmark* maze_generator_create() @cname("MazeGenerator_create") @export
 
 	data.width = (int)helper::helper_config_i64(bench.name, "w");
 	data.height = (int)helper::helper_config_i64(bench.name, "h");
-	if (data.width < 5) data.width = 5;
-	if (data.height < 5) data.height = 5;
 
 	data.maze = maze_create(data.width, data.height);
-	data.result_val = 0;
 
 	bench.data = data;
 	bench.prepare = (PrepareFn)&maze_generator_prepare;
@@ -397,13 +382,13 @@ fn MazeCell** maze_bfs(Maze* maze, MazeCell* start, MazeCell* target, int* out_l
 				}
 
 				*out_length = length;
-				mem::free(queue);
+				free(queue);
 				for (int y = 0; y < height; y++)
 				{
-					mem::free(visited[y]);
+					free(visited[y]);
 				}
-				mem::free(visited);
-				mem::free(path_nodes);
+				free(visited);
+				free(path_nodes);
 				return result;
 			}
 
@@ -419,13 +404,13 @@ fn MazeCell** maze_bfs(Maze* maze, MazeCell* start, MazeCell* target, int* out_l
 	}
 
 	*out_length = 0;
-	mem::free(queue);
+	free(queue);
 	for (int y = 0; y < height; y++)
 	{
-		mem::free(visited[y]);
+		free(visited[y]);
 	}
-	mem::free(visited);
-	mem::free(path_nodes);
+	free(visited);
+	free(path_nodes);
 	return null;
 }
 
@@ -433,16 +418,13 @@ fn void maze_bfs_prepare(Benchmark* self)
 {
 	MazeBFSData* data = (MazeBFSData*)self.data;
 	maze_generate(data.maze);
-	data.result_val = 0;
-	data.path = null;
-	data.path_length = 0;
 }
 
 fn void maze_bfs_run(Benchmark* self, int iteration_id)
 {
 	MazeBFSData* data = (MazeBFSData*)self.data;
 
-	mem::free(data.path);
+	free(data.path);
 	data.path = maze_bfs(data.maze, data.maze.start, data.maze.finish, &data.path_length);
 	data.result_val += (uint)data.path_length;
 }
@@ -458,7 +440,7 @@ fn uint maze_bfs_checksum(Benchmark* self)
 fn void maze_bfs_cleanup(Benchmark* self)
 {
 	MazeBFSData* data = (MazeBFSData*)self.data;
-	mem::free(data.path);
+	free(data.path);
 	maze_free(data.maze);
 }
 
@@ -469,13 +451,8 @@ fn Benchmark* maze_bfs_create() @cname("MazeBFS_create") @export
 
 	data.width = (int)helper::helper_config_i64(bench.name, "w");
 	data.height = (int)helper::helper_config_i64(bench.name, "h");
-	if (data.width < 5) data.width = 5;
-	if (data.height < 5) data.height = 5;
 
 	data.maze = maze_create(data.width, data.height);
-	data.result_val = 0;
-	data.path = null;
-	data.path_length = 0;
 
 	bench.data = data;
 	bench.prepare = (PrepareFn)&maze_bfs_prepare;
@@ -536,8 +513,11 @@ fn MazeCell** maze_astar(Maze* maze, MazeCell* start, MazeCell* target, int* out
 	int size   = width * height;
 
 	int* came_from = mem::alloc_array(int, (usz)size);
-	int* g_score   = mem::alloc_array(int, (usz)size);
-	int* best_f    = mem::alloc_array(int, (usz)size);
+	defer free(came_from);
+	int* g_score = mem::alloc_array(int, (usz)size);
+	defer free(g_score);
+	int* best_f = mem::alloc_array(int, (usz)size);
+	defer free(best_f);
 	for (int i = 0; i < size; i++)
 	{
 		came_from[i] = -1;
@@ -550,6 +530,7 @@ fn MazeCell** maze_astar(Maze* maze, MazeCell* start, MazeCell* target, int* out
 
 	AStarQueue open_set;
 	open_set.init(mem, (usz)size);
+	defer open_set.free();
 
 	g_score[start_idx] = 0;
 	int f_start = astar_heuristic(start, target);
@@ -582,10 +563,6 @@ fn MazeCell** maze_astar(Maze* maze, MazeCell* start, MazeCell* target, int* out
 			}
 
 			*out_length = length;
-			mem::free(came_from);
-			mem::free(g_score);
-			mem::free(best_f);
-			open_set.free();
 			return result;
 		}
 
@@ -618,10 +595,6 @@ fn MazeCell** maze_astar(Maze* maze, MazeCell* start, MazeCell* target, int* out
 	}
 
 	*out_length = 0;
-	mem::free(came_from);
-	mem::free(g_score);
-	mem::free(best_f);
-	open_set.free();
 	return null;
 }
 
@@ -629,16 +602,13 @@ fn void maze_astar_prepare(Benchmark* self)
 {
 	MazeAStarData* data = (MazeAStarData*)self.data;
 	maze_generate(data.maze);
-	data.result_val = 0;
-	data.path = null;
-	data.path_length = 0;
 }
 
 fn void maze_astar_run(Benchmark* self, int iteration_id)
 {
 	MazeAStarData* data = (MazeAStarData*)self.data;
 
-	mem::free(data.path);
+	free(data.path);
 	data.path = maze_astar(data.maze, data.maze.start, data.maze.finish, &data.path_length);
 	data.result_val += (uint)data.path_length;
 }
@@ -654,7 +624,7 @@ fn uint maze_astar_checksum(Benchmark* self)
 fn void maze_astar_cleanup(Benchmark* self)
 {
 	MazeAStarData* data = (MazeAStarData*)self.data;
-	mem::free(data.path);
+	free(data.path);
 	maze_free(data.maze);
 }
 
@@ -665,13 +635,8 @@ fn Benchmark* maze_astar_create() @cname("MazeAStar_create") @export
 
 	data.width = (int)helper::helper_config_i64(bench.name, "w");
 	data.height = (int)helper::helper_config_i64(bench.name, "h");
-	if (data.width < 5) data.width = 5;
-	if (data.height < 5) data.height = 5;
 
 	data.maze = maze_create(data.width, data.height);
-	data.result_val = 0;
-	data.path = null;
-	data.path_length = 0;
 
 	bench.data = data;
 	bench.prepare = (PrepareFn)&maze_astar_prepare;

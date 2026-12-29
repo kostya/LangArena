@@ -1,5 +1,11 @@
 FROM langarena:base_clang
 
 ARG version
-RUN curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- --yes --version $version
-ENV PATH=/root/.choosenim/toolchains/nim-$version/bin:$PATH
+
+RUN curl -fL \
+    "https://github.com/nim-lang/nightlies/releases/download/latest-version-${version}/linux_x64.tar.xz" \
+    | tar -xJ -C /opt \
+    && mv /opt/nim-* /opt/nim
+
+ENV PATH="/opt/nim/bin:${PATH}"
+

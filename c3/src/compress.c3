@@ -3,24 +3,23 @@ module compress;
 import benchmark;
 import helper;
 import std::io;
-import std::core::mem;
-import std::core::string;
 import std::collections::map;
 import std::sort;
+import std::collections::list;
 
 fn char[] generate_test_data(long size)
 {
 	String pattern  = "ABRACADABRA";
 	usz pattern_len = pattern.len;
 
-	char* data = mem::alloc_array(char, (usz)size);
+	char[] data = mem::new_array(char, (usz)size);
 
 	for (long i = 0; i < size; i++)
 	{
 		data[i] = pattern[(usz)i % pattern_len];
 	}
 
-	return data[:(usz)size];
+	return data;
 }
 
 struct BWTResult
@@ -42,22 +41,18 @@ fn BWTResult bwt_transform(char[] input)
 	usz n = input.len;
 	if (n == 0) return result;
 
-	char* doubled = mem::new_array(char, (sz)n * 2);
-	mem::copy(doubled, input.ptr, (sz)n);
-	mem::copy(doubled + n, input.ptr, (sz)n);
-
-	usz* sa = mem::new_array(usz, (sz)n);
+	usz[] sa = mem::new_array(usz, (sz)n);
 	for (usz i = 0; i < n; i++)
 	{
 		sa[i] = i;
 	}
 
-	usz* temp_buffer       = mem::new_array(usz, (sz)n);
+	usz[] temp_buffer      = mem::new_array(usz, (sz)n);
 	usz[256] bucket_counts = { };
 
 	for (usz i = 0; i < n; i++)
 	{
-		bucket_counts[(uint)(char)input[sa[i]]]++;
+		bucket_counts[(uint)input[sa[i]]]++;
 	}
 
 	usz[256] bucket_starts;
@@ -71,13 +66,13 @@ fn BWTResult bwt_transform(char[] input)
 	for (usz i = 0; i < n; i++)
 	{
 		char c = input[sa[i]];
-		temp_buffer[bucket_starts[(uint)(char)c]++] = sa[i];
+		temp_buffer[bucket_starts[(uint)c]++] = sa[i];
 	}
-	mem::copy(sa, temp_buffer, (sz)n * usz::size);
+	mem::copy(sa.ptr, temp_buffer.ptr, (sz)n * usz::size);
 
 	if (n > 1)
 	{
-		int* rank        = mem::new_array(int, (sz)n);
+		int[] rank       = mem::new_array(int, (sz)n);
 		int current_rank = 0;
 		char prev_char   = input[sa[0]];
 
@@ -96,7 +91,7 @@ fn BWTResult bwt_transform(char[] input)
 		usz k = 1;
 		while (k < n)
 		{
-			Pair* pairs = mem::new_array(Pair, (sz)n);
+			Pair[] pairs = mem::new_array(Pair, (sz)n);
 
 			for (usz i = 0; i < n; i++)
 			{
@@ -104,7 +99,7 @@ fn BWTResult bwt_transform(char[] input)
 				pairs[i].second = rank[(i + k) % n];
 			}
 
-			int* count = mem::new_array(int, (sz)n + 1);
+			int[] count = mem::new_array(int, (sz)n + 1);
 
 			for (usz i = 0; i < n; i++)
 			{
@@ -115,14 +110,14 @@ fn BWTResult bwt_transform(char[] input)
 				count[i] += count[i - 1];
 			}
 
-			mem::copy(temp_buffer, sa, (sz)n * usz::size);
+			mem::copy(temp_buffer.ptr, sa.ptr, (sz)n * usz::size);
 			for (int i = (int)n - 1; i >= 0; i--)
 			{
 				int key = pairs[temp_buffer[i]].second;
 				sa[--count[key]] = temp_buffer[i];
 			}
 
-			mem::set(count, 0, (sz)(n + 1) * int::size);
+			mem::set(count.ptr, 0, (sz)(n + 1) * int::size);
 
 			for (usz i = 0; i < n; i++)
 			{
@@ -133,14 +128,14 @@ fn BWTResult bwt_transform(char[] input)
 				count[i] += count[i - 1];
 			}
 
-			mem::copy(temp_buffer, sa, (sz)n * usz::size);
+			mem::copy(temp_buffer.ptr, sa.ptr, (sz)n * usz::size);
 			for (int i = (int)n - 1; i >= 0; i--)
 			{
 				int key = pairs[temp_buffer[i]].first;
 				sa[--count[key]] = temp_buffer[i];
 			}
 
-			int* new_rank = mem::new_array(int, (sz)n);
+			int[] new_rank = mem::new_array(int, (sz)n);
 			new_rank[sa[0]] = 0;
 			for (usz i = 1; i < n; i++)
 			{
@@ -151,16 +146,16 @@ fn BWTResult bwt_transform(char[] input)
 					: 0);
 			}
 
-			mem::free(count);
-			mem::free(pairs);
-			mem::free(rank);
+			free(count);
+			free(pairs);
+			free(rank);
 			rank = new_rank;
 			k *= 2;
 		}
-		mem::free(rank);
+		free(rank);
 	}
 
-	char* transformed = mem::new_array(char, (sz)n);
+	char[] transformed = mem::new_array(char, (sz)n);
 	result.original_idx = 0;
 
 	for (usz i = 0; i < n; i++)
@@ -177,12 +172,10 @@ fn BWTResult bwt_transform(char[] input)
 		}
 	}
 
-	result.transformed = transformed[:n];
+	result.transformed = transformed;
 
-	mem::free(doubled);
-	mem::free(sa);
-	mem::free(temp_buffer);
-
+	free(sa);
+	free(temp_buffer);
 	return result;
 }
 
@@ -198,7 +191,6 @@ fn void bwt_encode_prepare(Benchmark* self)
 	BWTEncodeData* data = (BWTEncodeData*)self.data;
 	data.size_val = helper::helper_config_i64(self.name, "size");
 	data.test_data = generate_test_data(data.size_val);
-	data.result_val = 0;
 }
 
 fn void bwt_encode_run(Benchmark* self, int iteration_id)
@@ -208,8 +200,8 @@ fn void bwt_encode_run(Benchmark* self, int iteration_id)
 
 	if (result.transformed.len > 0)
 	{
-		data.result_val = (uint)(data.result_val + (uint)result.transformed.len);
-		mem::free(result.transformed.ptr);
+		data.result_val += (uint)result.transformed.len;
+		free(result.transformed);
 	}
 }
 
@@ -221,8 +213,8 @@ fn uint bwt_encode_checksum(Benchmark* self)
 fn void bwt_encode_cleanup(Benchmark* self)
 {
 	BWTEncodeData* data = (BWTEncodeData*)self.data;
-	mem::free(data.test_data.ptr);
-	mem::free(data);
+	free(data.test_data);
+	free(data);
 	self.data = null;
 }
 
@@ -250,7 +242,7 @@ fn char[] bwt_inverse(BWTResult* bwt_result)
 	int[256] counts = { };
 	for (usz i = 0; i < n; i++)
 	{
-		counts[(uint)(char)bwt[i]]++;
+		counts[(uint)bwt[i]]++;
 	}
 
 	int[256] positions;
@@ -261,19 +253,19 @@ fn char[] bwt_inverse(BWTResult* bwt_result)
 		total += counts[i];
 	}
 
-	usz* next            = mem::alloc_array(usz, (sz)n);
+	usz[] next           = mem::new_array(usz, (sz)n);
 	int[256] temp_counts = { };
 
 	for (usz i = 0; i < n; i++)
 	{
-		int byte_idx = (uint)(char)bwt[i];
+		int byte_idx = (uint)bwt[i];
 		int pos      = positions[byte_idx] + temp_counts[byte_idx];
 		next[pos] = i;
 		temp_counts[byte_idx]++;
 	}
 
-	char* result = mem::alloc_array(char, (sz)n);
-	usz idx      = bwt_result.original_idx;
+	char[] result = mem::new_array(char, (sz)n);
+	usz idx       = bwt_result.original_idx;
 
 	for (usz i = 0; i < n; i++)
 	{
@@ -281,8 +273,8 @@ fn char[] bwt_inverse(BWTResult* bwt_result)
 		result[i] = bwt[idx];
 	}
 
-	mem::free(next);
-	return result[:n];
+	free(next);
+	return result;
 }
 
 struct BWTDecodeData
@@ -300,21 +292,15 @@ fn void bwt_decode_prepare(Benchmark* self)
 	data.size_val = helper::helper_config_i64(self.name, "size");
 	data.test_data = generate_test_data(data.size_val);
 	data.bwt_result = bwt_transform(data.test_data);
-	data.inverted = { };
-	data.result_val = 0;
 }
 
 fn void bwt_decode_run(Benchmark* self, int iteration_id)
 {
 	BWTDecodeData* data = (BWTDecodeData*)self.data;
 
-	mem::free(data.inverted.ptr);
+	free(data.inverted);
 	data.inverted = bwt_inverse(&data.bwt_result);
-
-	if (data.inverted.len > 0)
-	{
-		data.result_val = (uint)(data.result_val + (uint)data.inverted.len);
-	}
+	data.result_val += (uint)data.inverted.len;
 }
 
 fn uint bwt_decode_checksum(Benchmark* self)
@@ -335,10 +321,10 @@ fn uint bwt_decode_checksum(Benchmark* self)
 fn void bwt_decode_cleanup(Benchmark* self)
 {
 	BWTDecodeData* data = (BWTDecodeData*)self.data;
-	mem::free(data.test_data.ptr);
-	mem::free(data.inverted.ptr);
-	mem::free(data.bwt_result.transformed.ptr);
-	mem::free(data);
+	free(data.test_data);
+	free(data.inverted);
+	free(data.bwt_result.transformed);
+	free(data);
 	self.data = null;
 }
 
@@ -373,7 +359,7 @@ struct HuffmanCodes
 
 struct EncodedResult
 {
-	char[] data;
+	List{char} data;
 	int bit_count;
 	int[256] frequencies;
 }
@@ -385,7 +371,7 @@ fn int compare_huffman_nodes(HuffmanNode* a, HuffmanNode* b)
 
 fn HuffmanNode* build_huffman_tree(int[256] frequencies)
 {
-	HuffmanNode** nodes = mem::alloc_array(HuffmanNode*, 256);
+	HuffmanNode** nodes = mem::new_array(HuffmanNode*, 256);
 	int node_count      = 0;
 
 	for (int i = 0; i < 256; i++)
@@ -402,7 +388,7 @@ fn HuffmanNode* build_huffman_tree(int[256] frequencies)
 
 	if (node_count == 0)
 	{
-		mem::free(nodes);
+		free(nodes);
 		return null;
 	}
 
@@ -416,7 +402,7 @@ fn HuffmanNode* build_huffman_tree(int[256] frequencies)
 		root.right = mem::new(HuffmanNode);
 		root.right.is_leaf = true;
 
-		mem::free(nodes);
+		free(nodes);
 		return root;
 	}
 
@@ -444,7 +430,7 @@ fn HuffmanNode* build_huffman_tree(int[256] frequencies)
 	}
 
 	HuffmanNode* root = nodes[0];
-	mem::free(nodes);
+	free(nodes);
 	return root;
 }
 
@@ -454,7 +440,7 @@ fn void build_huffman_codes(HuffmanNode* node, int code, int length, HuffmanCode
 
 	if (node.is_leaf)
 	{
-		int idx = (uint)(char)node.byte_val;
+		int idx = (uint)node.byte_val;
 		codes.code_lengths[idx] = length;
 		codes.codes[idx] = code;
 	}
@@ -479,7 +465,7 @@ fn void free_huffman_tree(HuffmanNode* node)
 		free_huffman_tree(node.left);
 		free_huffman_tree(node.right);
 	}
-	mem::free(node);
+	free(node);
 }
 
 fn EncodedResult huffman_encode(char[] data, HuffmanCodes* codes, int[256] frequencies)
@@ -489,16 +475,16 @@ fn EncodedResult huffman_encode(char[] data, HuffmanCodes* codes, int[256] frequ
 
 	mem::copy(&result.frequencies, &frequencies, 256 * int::size);
 
-	usz max_size  = data.len * 2;
-	char* buf     = mem::alloc_array(char, (sz)max_size);
-	usz data_size = 0;
+	usz max_size = data.len * 2;
+	List{char} buf;
+	buf.reserve((sz)max_size);
 
 	char current_byte = 0;
 	int bit_pos       = 0;
 
 	for (usz i = 0; i < data.len; i++)
 	{
-		int idx    = (uint)(char)data[i];
+		int idx    = (uint)data[i];
 		int code   = codes.codes[idx];
 		int length = codes.code_lengths[idx];
 
@@ -515,12 +501,7 @@ fn EncodedResult huffman_encode(char[] data, HuffmanCodes* codes, int[256] frequ
 
 			if (bit_pos == 8)
 			{
-				if (data_size >= max_size)
-				{
-					max_size *= 2;
-					buf = mem::realloc(buf, (sz)max_size);
-				}
-				buf[data_size++] = current_byte;
+				buf.push(current_byte);
 				current_byte = 0;
 				bit_pos = 0;
 			}
@@ -529,36 +510,32 @@ fn EncodedResult huffman_encode(char[] data, HuffmanCodes* codes, int[256] frequ
 
 	if (bit_pos > 0)
 	{
-		if (data_size >= max_size)
-		{
-			max_size *= 2;
-			buf = mem::realloc(buf, (sz)max_size);
-		}
-		buf[data_size++] = current_byte;
+		buf.push(current_byte);
 	}
 
-	result.data = buf[:data_size];
+	result.data = buf;
 	return result;
 }
 
-fn char[] huffman_decode(char[] encoded, HuffmanNode* root, int bit_count)
+fn char[] huffman_decode(List{char} encoded, HuffmanNode* root, int bit_count)
 {
-	if (!root || bit_count <= 0 || encoded.len == 0) return { };
+	sz encoded_len = (usz)encoded.len();
+	if (!root || bit_count <= 0 || encoded_len == 0) return { };
 
 	usz max_size              = (usz)bit_count;
-	char* result              = mem::alloc_array(char, (sz)max_size);
+	char[] result             = mem::new_array(char, (sz)max_size);
 	usz result_idx            = 0;
 	HuffmanNode* current_node = root;
 	int bits_processed        = 0;
-	usz byte_index            = 0;
+	sz byte_index             = 0;
 
-	while (bits_processed < bit_count && byte_index < encoded.len)
+	while (bits_processed < bit_count && byte_index < encoded_len)
 	{
 		char byte_val = encoded[byte_index++];
 
 		for (int bit_pos = 7; bit_pos >= 0 && bits_processed < bit_count; bit_pos--)
 		{
-			int bit = ((uint)(char)byte_val >> bit_pos) & 1;
+			int bit = ((uint)byte_val >> bit_pos) & 1;
 			bits_processed++;
 
 			current_node = bit != 0 ? current_node.right : current_node.left;
@@ -588,20 +565,19 @@ fn void huff_encode_prepare(Benchmark* self)
 	HuffEncodeData* data = (HuffEncodeData*)self.data;
 	data.size_val = helper::helper_config_i64(self.name, "size");
 	data.test_data = generate_test_data(data.size_val);
-	data.result_val = 0;
 }
 
 fn void huff_encode_run(Benchmark* self, int iteration_id)
 {
 	HuffEncodeData* data = (HuffEncodeData*)self.data;
 
-	mem::free(data.encoded.data.ptr);
+	data.encoded.data.free();
 	data.encoded = (EncodedResult) { };
 
 	int[256] frequencies = { };
 	for (usz i = 0; i < data.test_data.len; i++)
 	{
-		frequencies[(uint)(char)data.test_data[i]]++;
+		frequencies[(uint)data.test_data[i]]++;
 	}
 
 	HuffmanNode* tree = build_huffman_tree(frequencies);
@@ -611,11 +587,7 @@ fn void huff_encode_run(Benchmark* self, int iteration_id)
 	build_huffman_codes(tree, 0, 0, &codes);
 
 	data.encoded = huffman_encode(data.test_data, &codes, frequencies);
-
-	if (data.encoded.data.len > 0)
-	{
-		data.result_val = (uint)(data.result_val + (uint)data.encoded.data.len);
-	}
+	data.result_val += (uint)data.encoded.data.len();
 
 	free_huffman_tree(tree);
 }
@@ -628,9 +600,9 @@ fn uint huff_encode_checksum(Benchmark* self)
 fn void huff_encode_cleanup(Benchmark* self)
 {
 	HuffEncodeData* data = (HuffEncodeData*)self.data;
-	mem::free(data.test_data.ptr);
-	mem::free(data.encoded.data.ptr);
-	mem::free(data);
+	free(data.test_data);
+	data.encoded.data.free();
+	free(data);
 	self.data = null;
 }
 
@@ -662,13 +634,11 @@ fn void huff_decode_prepare(Benchmark* self)
 	HuffDecodeData* data = (HuffDecodeData*)self.data;
 	data.size_val = helper::helper_config_i64(self.name, "size");
 	data.test_data = generate_test_data(data.size_val);
-	data.result_val = 0;
-	data.decoded = { };
 
 	int[256] frequencies = { };
 	for (usz i = 0; i < data.test_data.len; i++)
 	{
-		frequencies[(uint)(char)data.test_data[i]]++;
+		frequencies[(uint)data.test_data[i]]++;
 	}
 
 	HuffmanNode* tree = build_huffman_tree(frequencies);
@@ -688,12 +658,12 @@ fn void huff_decode_run(Benchmark* self, int iteration_id)
 	HuffmanNode* tree = build_huffman_tree(data.encoded.frequencies);
 	if (!tree) return;
 
-	mem::free(data.decoded.ptr);
+	free(data.decoded);
 	data.decoded = huffman_decode(data.encoded.data, tree, data.encoded.bit_count);
 
 	if (data.decoded.len > 0)
 	{
-		data.result_val = (uint)(data.result_val + (uint)data.decoded.len);
+		data.result_val += (uint)data.decoded.len;
 	}
 
 	free_huffman_tree(tree);
@@ -717,10 +687,10 @@ fn uint huff_decode_checksum(Benchmark* self)
 fn void huff_decode_cleanup(Benchmark* self)
 {
 	HuffDecodeData* data = (HuffDecodeData*)self.data;
-	mem::free(data.test_data.ptr);
-	mem::free(data.decoded.ptr);
-	mem::free(data.encoded.data.ptr);
-	mem::free(data);
+	free(data.test_data);
+	free(data.decoded);
+	data.encoded.data.free();
+	free(data);
 	self.data = null;
 }
 
@@ -768,72 +738,53 @@ struct BitOutputStream
 {
 	int buffer;
 	int bit_pos;
-	char* bytes;
-	usz bytes_size;
-	usz bytes_capacity;
+	List{char} bytes;
 	int bits_written;
 }
 
 fn BitOutputStream* bit_output_create()
 {
 	BitOutputStream* out = mem::new(BitOutputStream);
-	out.bytes_capacity = 1024;
-	out.bytes = mem::alloc_array(char, (sz)out.bytes_capacity);
 	return out;
 }
 
 fn void bit_output_write_bit(BitOutputStream* out, int bit)
 {
-	if (!out) return;
 	out.buffer = (out.buffer << 1) | (bit & 1);
 	out.bit_pos++;
 	out.bits_written++;
 
 	if (out.bit_pos == 8)
 	{
-		if (out.bytes_size >= out.bytes_capacity)
-		{
-			out.bytes_capacity *= 2;
-			out.bytes = mem::realloc(out.bytes, (sz)out.bytes_capacity);
-		}
-		out.bytes[out.bytes_size++] = (char)out.buffer;
+		out.bytes.push((char)out.buffer);
 		out.buffer = 0;
 		out.bit_pos = 0;
 	}
 }
 
-fn char[] bit_output_flush(BitOutputStream* out)
+fn List{char} bit_output_flush(BitOutputStream* out)
 {
-	if (!out) return { };
-
 	if (out.bit_pos > 0)
 	{
 		out.buffer <<= (8 - out.bit_pos);
-		if (out.bytes_size >= out.bytes_capacity)
-		{
-			out.bytes_capacity *= 2;
-			out.bytes = mem::realloc(out.bytes, (sz)out.bytes_capacity);
-		}
-		out.bytes[out.bytes_size++] = (char)out.buffer;
+		out.bytes.push((char)out.buffer);
 	}
 
-	char* result = mem::alloc_array(char, (sz)out.bytes_size);
-	mem::copy(result, out.bytes, (sz)out.bytes_size);
-	return result[:out.bytes_size];
+	return out.bytes;
 }
 
 fn void bit_output_free(BitOutputStream* out)
 {
 	if (out)
 	{
-		mem::free(out.bytes);
-		mem::free(out);
+		out.bytes.free();
+		free(out);
 	}
 }
 
 struct ArithEncodedResult
 {
-	char[] data;
+	List{char} data;
 	int bit_count;
 	int[256] frequencies;
 }
@@ -846,7 +797,7 @@ fn ArithEncodedResult arith_encode(char[] data)
 	int[256] frequencies = { };
 	for (usz i = 0; i < data.len; i++)
 	{
-		frequencies[(uint)(char)data[i]]++;
+		frequencies[(uint)data[i]]++;
 	}
 
 	ArithFreqTable* freq_table = create_arith_freq_table(frequencies);
@@ -858,13 +809,13 @@ fn ArithEncodedResult arith_encode(char[] data)
 	BitOutputStream* output = bit_output_create();
 	if (!output)
 	{
-		mem::free(freq_table);
+		free(freq_table);
 		return result;
 	}
 
 	for (usz i = 0; i < data.len; i++)
 	{
-		int idx     = (uint)(char)data[i];
+		int idx     = (uint)data[i];
 		ulong range = high - low + 1;
 
 		high = low + (range * (ulong)freq_table.high[idx] / (ulong)freq_table.total) - 1;
@@ -931,7 +882,7 @@ fn ArithEncodedResult arith_encode(char[] data)
 	mem::copy(&result.frequencies, &frequencies, 256 * int::size);
 
 	bit_output_free(output);
-	mem::free(freq_table);
+	free(freq_table);
 	return result;
 }
 
@@ -946,13 +897,8 @@ fn void arith_encode_prepare(Benchmark* self)
 {
 	ArithEncodeData* data = (ArithEncodeData*)self.data;
 	data.size_val = helper::helper_config_i64(self.name, "size");
-	if (data.size_val == 0)
-	{
-		data.size_val = 1000;
-	}
-	mem::free(data.test_data.ptr);
+	free(data.test_data);
 	data.test_data = generate_test_data(data.size_val);
-	data.result_val = 0;
 }
 
 fn void arith_encode_run(Benchmark* self, int iteration_id)
@@ -961,11 +907,8 @@ fn void arith_encode_run(Benchmark* self, int iteration_id)
 	if (data.test_data.len == 0) return;
 
 	ArithEncodedResult result = arith_encode(data.test_data);
-	if (result.data.len > 0)
-	{
-		data.result_val = (uint)(data.result_val + (uint)result.data.len);
-		mem::free(result.data.ptr);
-	}
+	data.result_val += (uint)result.data.len();
+	result.data.free();
 }
 
 fn uint arith_encode_checksum(Benchmark* self)
@@ -976,8 +919,8 @@ fn uint arith_encode_checksum(Benchmark* self)
 fn void arith_encode_cleanup(Benchmark* self)
 {
 	ArithEncodeData* data = (ArithEncodeData*)self.data;
-	mem::free(data.test_data.ptr);
-	mem::free(data);
+	free(data.test_data);
+	free(data);
 	self.data = null;
 }
 
@@ -997,20 +940,20 @@ fn Benchmark* arith_encode_create() @cname("ArithEncode_create") @export
 
 struct BitInputStream
 {
-	char* bytes;
+	List{char} bytes;
 	usz bytes_size;
 	usz byte_pos;
 	int bit_pos;
 	char current_byte;
 }
 
-fn void bit_input_init(BitInputStream* input, char[] data)
+fn void bit_input_init(BitInputStream* input, List{char} data)
 {
-	input.bytes = data.ptr;
-	input.bytes_size = data.len;
+	input.bytes = data;
+	input.bytes_size = (usz)data.len();
 	input.byte_pos = 0;
 	input.bit_pos = 0;
-	input.current_byte = data.len > 0 ? data[0] : 0;
+	input.current_byte = data.len() > 0 ? data[0] : 0;
 }
 
 fn int bit_input_read_bit(BitInputStream* input)
@@ -1019,16 +962,16 @@ fn int bit_input_read_bit(BitInputStream* input)
 	{
 		input.byte_pos++;
 		input.bit_pos = 0;
-		input.current_byte = input.byte_pos < input.bytes_size ? input.bytes[input.byte_pos] : 0;
+		input.current_byte = input.byte_pos < input.bytes_size ? input.bytes[(sz)input.byte_pos] : 0;
 	}
-	int bit = ((uint)(char)input.current_byte >> (7 - input.bit_pos)) & 1;
+	int bit = ((uint)input.current_byte >> (7 - input.bit_pos)) & 1;
 	input.bit_pos++;
 	return bit;
 }
 
 fn char[] arith_decode(ArithEncodedResult* encoded)
 {
-	if (encoded.data.len == 0) return { };
+	if (encoded.data.len() == 0) return { };
 
 	int total = 0;
 	for (int i = 0; i < 256; i++)
@@ -1047,7 +990,7 @@ fn char[] arith_decode(ArithEncodedResult* encoded)
 		high_table[i] = cum;
 	}
 
-	char* result = mem::alloc_array(char, (usz)total);
+	char[] result = mem::new_array(char, (usz)total);
 	BitInputStream input;
 	bit_input_init(&input, encoded.data);
 
@@ -1113,7 +1056,7 @@ fn char[] arith_decode(ArithEncodedResult* encoded)
 		}
 	}
 
-	return result[:(usz)total];
+	return result;
 }
 
 struct ArithDecodeData
@@ -1129,27 +1072,21 @@ fn void arith_decode_prepare(Benchmark* self)
 {
 	ArithDecodeData* data = (ArithDecodeData*)self.data;
 	data.size_val = helper::helper_config_i64(self.name, "size");
-	if (data.size_val == 0)
-	{
-		data.size_val = 1000;
-	}
-	mem::free(data.test_data.ptr);
+	free(data.test_data);
 	data.test_data = generate_test_data(data.size_val);
-	mem::free(data.encoded.data.ptr);
+	data.encoded.data.free();
 	data.encoded = arith_encode(data.test_data);
-	data.decoded = { };
-	data.result_val = 0;
 }
 
 fn void arith_decode_run(Benchmark* self, int iteration_id)
 {
 	ArithDecodeData* data = (ArithDecodeData*)self.data;
-	mem::free(data.decoded.ptr);
+	free(data.decoded);
 	data.decoded = arith_decode(&data.encoded);
 
 	if (data.decoded.len > 0)
 	{
-		data.result_val = (uint)(data.result_val + (uint)data.decoded.len);
+		data.result_val += (uint)data.decoded.len;
 	}
 }
 
@@ -1171,10 +1108,10 @@ fn uint arith_decode_checksum(Benchmark* self)
 fn void arith_decode_cleanup(Benchmark* self)
 {
 	ArithDecodeData* data = (ArithDecodeData*)self.data;
-	mem::free(data.test_data.ptr);
-	mem::free(data.decoded.ptr);
-	mem::free(data.encoded.data.ptr);
-	mem::free(data);
+	free(data.test_data);
+	free(data.decoded);
+	data.encoded.data.free();
+	free(data);
 	self.data = null;
 }
 
@@ -1196,7 +1133,7 @@ alias LzwDict = HashMap{String, int};
 
 struct LZWResult
 {
-	char[] data;
+	List{char} data;
 	int dict_size;
 }
 
@@ -1208,7 +1145,7 @@ fn LZWResult lzw_encode(char[] input)
 	if (input.len == 0) return result;
 
 	DynamicArenaAllocator arena;
-	arena.init(mem, 65536);
+	arena.init(mem, 4096);
 	defer arena.free();
 
 	LzwDict dict;
@@ -1227,9 +1164,9 @@ fn LZWResult lzw_encode(char[] input)
 	usz cur_start = 0;
 	usz cur_len   = 1;
 
-	usz max_size  = input.len * 2;
-	char* buf     = mem::alloc_array(char, (sz)max_size);
-	usz data_size = 0;
+	usz max_size = input.len * 2;
+	List{char} buf;
+	buf.reserve((sz)max_size);
 
 	for (usz i = 1; i < input.len; i++)
 	{
@@ -1259,13 +1196,8 @@ fn LZWResult lzw_encode(char[] input)
 		{
 			int code = dict.get((String)input[cur_start:cur_len]) ?? 0;
 
-			if (data_size + 2 > max_size)
-			{
-				max_size *= 2;
-				buf = mem::realloc(buf, (sz)max_size);
-			}
-			buf[data_size++] = (char)((code >> 8) & 0xFF);
-			buf[data_size++] = (char)(code & 0xFF);
+			buf.push((char)((code >> 8) & 0xFF));
+			buf.push((char)(code & 0xFF));
 
 			char* persist_key = alloc::alloc_array(&arena, char, new_key.len + 1);
 			mem::copy(persist_key, (char*)new_key, new_key.len);
@@ -1278,15 +1210,10 @@ fn LZWResult lzw_encode(char[] input)
 	}
 
 	int last_code = dict.get((String)input[cur_start:cur_len]) ?? 0;
-	if (data_size + 2 > max_size)
-	{
-		max_size *= 2;
-		buf = mem::realloc(buf, (sz)max_size);
-	}
-	buf[data_size++] = (char)((last_code >> 8) & 0xFF);
-	buf[data_size++] = (char)(last_code & 0xFF);
+	buf.push((char)((last_code >> 8) & 0xFF));
+	buf.push((char)(last_code & 0xFF));
 
-	result.data = buf[:data_size];
+	result.data = buf;
 	result.dict_size = next_code;
 
 	dict.free();
@@ -1305,19 +1232,14 @@ fn void lzw_encode_prepare(Benchmark* self)
 	LZWEncodeData* data = (LZWEncodeData*)self.data;
 	data.size_val = helper::helper_config_i64(self.name, "size");
 	data.test_data = generate_test_data(data.size_val);
-	data.result_val = 0;
 }
 
 fn void lzw_encode_run(Benchmark* self, int iteration_id)
 {
 	LZWEncodeData* data = (LZWEncodeData*)self.data;
 	LZWResult result    = lzw_encode(data.test_data);
-
-	if (result.data.len > 0)
-	{
-		data.result_val = (uint)(data.result_val + (uint)result.data.len);
-		mem::free(result.data.ptr);
-	}
+	data.result_val += (uint)result.data.len();
+	result.data.free();
 }
 
 fn uint lzw_encode_checksum(Benchmark* self)
@@ -1328,8 +1250,8 @@ fn uint lzw_encode_checksum(Benchmark* self)
 fn void lzw_encode_cleanup(Benchmark* self)
 {
 	LZWEncodeData* data = (LZWEncodeData*)self.data;
-	mem::free(data.test_data.ptr);
-	mem::free(data);
+	free(data.test_data);
+	free(data);
 	self.data = null;
 }
 
@@ -1351,14 +1273,14 @@ struct LZWDecodeData
 {
 	long size_val;
 	char[] test_data;
-	char[] decoded;
+	DString decoded;
 	LZWResult encoded;
 	uint result_val;
 }
 
-fn char[] lzw_decode(LZWResult* encoded)
+fn DString lzw_decode(LZWResult* encoded)
 {
-	if (encoded.data.len == 0) return { };
+	if (encoded.data.len() == 0) return { };
 
 	DynamicArenaAllocator arena;
 	arena.init(mem, 65536);
@@ -1377,44 +1299,37 @@ fn char[] lzw_decode(LZWResult* encoded)
 		dict_len[i] = 1;
 	}
 
-	usz result_capacity = encoded.data.len * 2;
-	char* result        = mem::alloc_array(char, (sz)result_capacity);
-	usz result_pos      = 0;
+	DString result;
+	result.init(mem, (usz)encoded.data.len() * 2);
 
-	char* data = encoded.data.ptr;
-	usz pos    = 0;
+	List{char} data = encoded.data;
+	usz pos         = 0;
 
-	if (pos + 1 >= encoded.data.len)
+	if (pos + 1 >= (usz)encoded.data.len())
 	{
-		mem::free(result);
+		result.free();
 		return { };
 	}
 
-	int old_code = ((uint)(char)data[pos] << 8) | (uint)(char)data[pos + 1];
+	int old_code = ((uint)data[(sz)pos] << 8) | (uint)data[(sz)pos + 1];
 	pos += 2;
 
 	if (old_code < 0 || old_code >= (int)dict_size)
 	{
-		mem::free(result);
+		result.free();
 		return { };
 	}
 
 	usz old_len   = dict_len[old_code];
 	char* old_str = dict[old_code];
 
-	if (result_pos + old_len >= result_capacity)
-	{
-		result_capacity *= 2;
-		result = mem::realloc(result, (sz)result_capacity);
-	}
-	mem::copy(result + result_pos, old_str, (sz)old_len);
-	result_pos += old_len;
+	result.append(old_str[:old_len]);
 
 	int next_code = 256;
 
-	while (pos + 1 < encoded.data.len)
+	while (pos + 1 < (usz)encoded.data.len())
 	{
-		int new_code = ((uint)(char)data[pos] << 8) | (uint)(char)data[pos + 1];
+		int new_code = ((uint)data[(sz)pos] << 8) | (uint)data[(sz)pos + 1];
 		pos += 2;
 
 		char* new_str;
@@ -1433,17 +1348,11 @@ fn char[] lzw_decode(LZWResult* encoded)
 		}
 		else
 		{
-			mem::free(result);
+			result.free();
 			return { };
 		}
 
-		if (result_pos + new_len >= result_capacity)
-		{
-			result_capacity *= 2;
-			result = mem::realloc(result, (sz)result_capacity);
-		}
-		mem::copy(result + result_pos, new_str, (sz)new_len);
-		result_pos += new_len;
+		result.append(new_str[:new_len]);
 
 		usz entry_len = old_len + 1;
 		char* entry   = alloc::alloc_array(&arena, char, (sz)entry_len);
@@ -1466,7 +1375,7 @@ fn char[] lzw_decode(LZWResult* encoded)
 		old_len = new_len;
 	}
 
-	return result[:result_pos];
+	return result;
 }
 
 fn void lzw_decode_prepare(Benchmark* self)
@@ -1475,21 +1384,15 @@ fn void lzw_decode_prepare(Benchmark* self)
 	data.size_val = helper::helper_config_i64(self.name, "size");
 	data.test_data = generate_test_data(data.size_val);
 	data.encoded = lzw_encode(data.test_data);
-	data.decoded = { };
-	data.result_val = 0;
 }
 
 fn void lzw_decode_run(Benchmark* self, int iteration_id)
 {
 	LZWDecodeData* data = (LZWDecodeData*)self.data;
 
-	mem::free(data.decoded.ptr);
+	data.decoded.free();
 	data.decoded = lzw_decode(&data.encoded);
-
-	if (data.decoded.len > 0)
-	{
-		data.result_val = (uint)(data.result_val + (uint)data.decoded.len);
-	}
+	data.result_val += (uint)data.decoded.len();
 }
 
 fn uint lzw_decode_checksum(Benchmark* self)
@@ -1497,12 +1400,16 @@ fn uint lzw_decode_checksum(Benchmark* self)
 	LZWDecodeData* data = (LZWDecodeData*)self.data;
 	uint res            = data.result_val;
 
-	if (data.decoded.len > 0 && data.decoded.len == data.test_data.len)
+	String decoded_view = data.decoded.str_view();
+	String test_view    = (String)data.test_data;
+
+	if (decoded_view.len > 0 && decoded_view.len == test_view.len && mem::equals(
+		decoded_view.ptr,
+		test_view.ptr,
+		test_view.len
+	))
 	{
-		if (mem::equals(data.decoded.ptr, data.test_data.ptr, data.test_data.len))
-		{
-			res = (uint)(res + 100000);
-		}
+		res = (uint)(res + 100000);
 	}
 	return res;
 }
@@ -1510,10 +1417,10 @@ fn uint lzw_decode_checksum(Benchmark* self)
 fn void lzw_decode_cleanup(Benchmark* self)
 {
 	LZWDecodeData* data = (LZWDecodeData*)self.data;
-	mem::free(data.test_data.ptr);
-	mem::free(data.decoded.ptr);
-	mem::free(data.encoded.data.ptr);
-	mem::free(data);
+	free(data.test_data);
+	data.decoded.free();
+	data.encoded.data.free();
+	free(data);
 	self.data = null;
 }
 

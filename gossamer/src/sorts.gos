@@ -1,30 +1,25 @@
-use bench::Bench
-use config::Config
-use helper
+use {bench::Bench, config::Config, helper}
 
 struct SortData {
     size: i64
-    data: Vec<i64>
-    result: u32
+    data: Vec<i32>
+    result: u32 = 0
     rng: helper::Rng
-}
 
-impl SortData {
-    fn new(cfg: Config, name: String) -> SortData {
-        let size = cfg.int(name, "size")
+    fn new(cfg: Config) -> SortData {
+        let size = cfg.int("size")
         let mut rng = helper::Rng::new()
-        let mut data: Vec<i64> = #[]
-        for _ in 0..size { data.push(rng.next_int(1_000_000)) }
-        SortData { size: size, data: data, result: 0, rng: rng }
+        let data = (0..size).map(|_| rng.next_int(1_000_000) as i32).collect()
+        SortData { size, data, rng }
     }
 
-    fn sample(&mut self, from: Vec<i64>) {
+    fn sample(&mut self, from: Vec<i32>) {
         let index = self.rng.next_int(self.size)
-        self.result +%= from[index] as u32
+        self.result +%= from[index] as% u32
     }
 }
 
-fn quick_sort(arr: &mut Vec<i64>, left: i64, right: i64) {
+fn quick_sort(arr: &mut Vec<i32>, left: i64, right: i64) {
     if left >= right { return }
 
     let pivot = arr[(left + right) / 2]
@@ -45,19 +40,14 @@ fn quick_sort(arr: &mut Vec<i64>, left: i64, right: i64) {
     quick_sort(arr, i, right)
 }
 
-pub struct SortQuick { inner: SortData }
+pub struct SortQuick: Bench {
+    inner: SortData
 
-impl SortQuick {
-    pub fn new(cfg: Config) -> SortQuick { SortQuick { inner: SortData::new(cfg, "Sort::Quick") } }
-}
+    pub fn new(cfg: Config) -> SortQuick { SortQuick { inner: SortData::new(cfg) } }
 
-impl Bench for SortQuick {
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.inner.rng.reset()
-    }
+    fn reset(&mut self) { self.inner.rng.reset() }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.inner.sample(self.inner.data)
         let mut t = self.inner.data.clone()
         quick_sort(&mut t, 0, t.len() - 1)
@@ -67,7 +57,7 @@ impl Bench for SortQuick {
     fn checksum(&self) -> u32 { self.inner.result }
 }
 
-fn merge(arr: &mut Vec<i64>, temp: &mut Vec<i64>, left: i64, mid: i64, right: i64) {
+fn merge(arr: &mut Vec<i32>, temp: &mut Vec<i32>, left: i64, mid: i64, right: i64) {
     for i in left..=right { temp[i] = arr[i] }
 
     let mut i = left
@@ -92,7 +82,7 @@ fn merge(arr: &mut Vec<i64>, temp: &mut Vec<i64>, left: i64, mid: i64, right: i6
     }
 }
 
-fn merge_sort(arr: &mut Vec<i64>, temp: &mut Vec<i64>, left: i64, right: i64) {
+fn merge_sort(arr: &mut Vec<i32>, temp: &mut Vec<i32>, left: i64, right: i64) {
     if left >= right { return }
     let mid = (left + right) / 2
     merge_sort(arr, temp, left, mid)
@@ -100,22 +90,17 @@ fn merge_sort(arr: &mut Vec<i64>, temp: &mut Vec<i64>, left: i64, right: i64) {
     merge(arr, temp, left, mid, right)
 }
 
-pub struct SortMerge { inner: SortData }
+pub struct SortMerge: Bench {
+    inner: SortData
 
-impl SortMerge {
-    pub fn new(cfg: Config) -> SortMerge { SortMerge { inner: SortData::new(cfg, "Sort::Merge") } }
-}
+    pub fn new(cfg: Config) -> SortMerge { SortMerge { inner: SortData::new(cfg) } }
 
-impl Bench for SortMerge {
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.inner.rng.reset()
-    }
+    fn reset(&mut self) { self.inner.rng.reset() }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.inner.sample(self.inner.data)
         let mut t = self.inner.data.clone()
-        let mut temp: Vec<i64> = #[0; t.len()]
+        let mut temp: Vec<i32> = #[0; t.len()]
         merge_sort(&mut t, &mut temp, 0, t.len() - 1)
         self.inner.sample(t)
     }
@@ -123,19 +108,14 @@ impl Bench for SortMerge {
     fn checksum(&self) -> u32 { self.inner.result }
 }
 
-pub struct SortSelf { inner: SortData }
+pub struct SortSelf: Bench {
+    inner: SortData
 
-impl SortSelf {
-    pub fn new(cfg: Config) -> SortSelf { SortSelf { inner: SortData::new(cfg, "Sort::Self") } }
-}
+    pub fn new(cfg: Config) -> SortSelf { SortSelf { inner: SortData::new(cfg) } }
 
-impl Bench for SortSelf {
-    fn warmup(&mut self, iterations: i64) {
-        for i in 0..iterations { self.run(i) }
-        self.inner.rng.reset()
-    }
+    fn reset(&mut self) { self.inner.rng.reset() }
 
-    fn run(&mut self, iteration_id: i64) {
+    fn run(&mut self, _: i64) {
         self.inner.sample(self.inner.data)
         let mut t = self.inner.data.clone()
         t.sort()

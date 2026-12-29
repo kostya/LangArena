@@ -1,7 +1,7 @@
 function changeTab(tabId, group_lang_option_checked = false, choose_lang = null) {
     window.currentTab = tabId;
     window.groupOption = group_lang_option_checked;
-    
+
     let newUrl = window.location.pathname + '#/' + tabId;
     if (group_lang_option_checked) {
         newUrl += '/group';
@@ -16,13 +16,12 @@ function changeTab(tabId, group_lang_option_checked = false, choose_lang = null)
 
     const tabNames = {
         'overview_tab': 'Overview',
-        'runtime_tab': 'Runtime Performance',
-        'memory_tab_rel': 'Runtime Score',
+        'runtime_tab': 'Runtime',
+        'memory_tab_rel': 'Performance',
         'memory_tab': 'Memory Usage',
         'source_tab': 'Expressiveness',
         'compile_tab': 'Compile Time',
         'ranking_tab': 'Rankings',
-        'awards_tab': 'Scores',
         'versions_tab': 'Versions',
         'analys_tab': 'AI Analysis',
         'critic_tab': 'AI Critic',
@@ -36,13 +35,13 @@ function changeTab(tabId, group_lang_option_checked = false, choose_lang = null)
         'hacking_summary_tab': 'Hacking Summary'
     };
     document.title = tabNames[tabId] + ' | LangArena';
-    
+
     $('.tabs .tab').removeClass('active');
     $(`#${tabId}`).addClass('active');
 
     const $results = $('#results');
     $results.empty();
-    
+
     switch(tabId) {
         case 'overview_tab':
             loadScriptOnDemand('overview.js', function() {
@@ -65,8 +64,8 @@ function changeTab(tabId, group_lang_option_checked = false, choose_lang = null)
             if (group_lang_option_checked) {
                 data = window.Data.runtime_table_by_lang_rel;
             };
-            create_table($results, "Runtime score, 0..100, higher better", data, 2, true, group_lang_option_checked);
-            break;        
+            create_table($results, "Performance, pts, 0..100, higher better", data, 2, true, group_lang_option_checked);
+            break;
         case 'memory_tab':
             var data = window.Data.memory_table;
             if (group_lang_option_checked) {
@@ -75,7 +74,7 @@ function changeTab(tabId, group_lang_option_checked = false, choose_lang = null)
             create_table($results, "Peak memory usage, Mb", data, 1, true, group_lang_option_checked);
             break;
         case 'source_tab':
-            create_table($results, "Source Code", window.Data.source);
+            create_table($results, "Expressiveness", window.Data.source);
             break;
         case 'versions_tab':
             create_table($results, "Versions", window.Data.versions);
@@ -88,10 +87,10 @@ function changeTab(tabId, group_lang_option_checked = false, choose_lang = null)
             create_table($results, "Compile", data, 0, true, group_lang_option_checked);
             break;
         case 'hacking_tab':
-            hacking_tab(choose_lang || 'c');            
+            hacking_tab(choose_lang || 'c');
             break;
         case 'hacking_tab_mem':
-            hacking_tab_mem(choose_lang || 'c');            
+            hacking_tab_mem(choose_lang || 'c');
             break;
         case 'analys_tab':
             loadScriptOnDemand('ai_analysis.js', function() {
@@ -125,7 +124,7 @@ function changeTab(tabId, group_lang_option_checked = false, choose_lang = null)
             break;
         case 'awards_tab':
             create_table($results, "Summary language score", window.Data.awards);
-            break;        
+            break;
         case 'askai_tab':
             $results.append(`<div style="text-align: center;"><iframe src="https://langarena.hopto.org" style="width: 90%; height: 4000px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);" title="AI Q&A System" loading="lazy"></iframe><div>`);
             break;
@@ -145,7 +144,7 @@ function UpdateData(data) {
         langs_str += `<span class="language-badge lang_${run_name_to_lang_class_name(lang)}">${lang}</span>`;
     }
     document.getElementById('results-langs').innerHTML = '<strong>Languages:</strong> <span class=part_langs>' + langs_str + '</span>';
-    
+
     var $u = $('ul#main_legend_total');
     $u.empty();
     for (let i = 0; i < window.Data.main_legend.total.length; i++ ) {
@@ -200,7 +199,7 @@ function UpdateData(data) {
             </li>
         `);
     }
-    
+
     const hash = window.location.hash;
     let tabFromUrl = null;
     let groupFromUrl = false;
@@ -211,7 +210,7 @@ function UpdateData(data) {
         tabFromUrl = parts[0];
 
         const paretoPanels = ['pareto_rt_compile', 'pareto_rt_mem', 'pareto_rt_expr', 'pareto_expr_compile', 'pareto_boiler_lines', 'pareto_coldwall_colduser'];
-        
+
         for (let i = 1; i < parts.length; i++) {
             if (parts[i] === 'group') {
                 groupFromUrl = true;
@@ -254,7 +253,7 @@ function create_table($parent_div, title, data, use_color_compare = 0, group_lan
     const $div = $('<div>', {class: 'results-container'});
     $parent_div.append($div);
 
-    const $table = $('<table>', {class: "results-table"});    
+    const $table = $('<table>', {class: "results-table"});
     const $thead = $('<thead>');
     const $tbody = $('<tbody>');
     const $tfoot = $('<tfoot>');
@@ -262,7 +261,7 @@ function create_table($parent_div, title, data, use_color_compare = 0, group_lan
     $table.append($tbody);
     if (data.summary) {
         $table.append($tfoot);
-    }    
+    }
     $div.append($table);
 
     const map = data.map;
@@ -290,7 +289,7 @@ function create_table($parent_div, title, data, use_color_compare = 0, group_lan
         const bad = bads[i] ?? [];
         $tr.append($td);
         if (lang_sticky_left) $td.attr('class', 'lang_' + run_name_to_lang_class_name(left_header[i]));
-        
+
         let speed_class;
         if (use_color_compare == 1) {
             speed_class = createSpeedClassFunction(line, false);
@@ -301,7 +300,7 @@ function create_table($parent_div, title, data, use_color_compare = 0, group_lan
         for (let j = 0; j < line.length; j++) {
             const v = line[j];
             const $td = $('<td>', {title: `${left_header[i]}[${up_header[j]}]: ${v}`}).html(v);
-            if (use_color_compare != 0) { 
+            if (use_color_compare != 0) {
                 if (bad.includes(j)) $td.attr('class', "speed_bad");
                 else $td.attr('class', speed_class(v));
             }
@@ -334,7 +333,7 @@ function create_table($parent_div, title, data, use_color_compare = 0, group_lan
     }
 
     if (data.description) {
-        $parent_div.append(`<div class="table-legend">${data.description}</div>`);        
+        $parent_div.append(`<div class="table-legend">${data.description}</div>`);
     }
 }
 
@@ -362,23 +361,23 @@ function createSpeedRankFunction(values, invert = false) {
     const min = Math.min(...values);
     const max = Math.max(...values);
     const range = max - min;
-    
+
     if (range < 0.00001) {
         return function(value) {
             return invert ? 9 : 0;
         };
     }
-    
+
     const shift = min <= 0 ? -min + 0.001 : 0;
     const shiftedValues = values.map(v => v + shift);
     const shiftedMin = min + shift;
     const shiftedMax = max + shift;
-    
-    const middleValues = shiftedValues.filter(v => 
-        Math.abs(v - shiftedMin) > 0.00001 && 
+
+    const middleValues = shiftedValues.filter(v =>
+        Math.abs(v - shiftedMin) > 0.00001 &&
         Math.abs(v - shiftedMax) > 0.00001
     );
-    
+
     if (middleValues.length === 0) {
         return function(value) {
             const shiftedValue = value + shift;
@@ -388,15 +387,15 @@ function createSpeedRankFunction(values, invert = false) {
             return invert ? 0 : 9;
         };
     }
-    
+
     const logValues = middleValues.map(v => Math.log10(v));
     const logMin = Math.min(...logValues);
     const logMax = Math.max(...logValues);
     const logRange = logMax - logMin;
-    
+
     return function(value) {
         const shiftedValue = value + shift;
-        
+
         if (Math.abs(shiftedValue - shiftedMin) < 0.00001) {
             return invert ? 9 : 0;
         }
@@ -407,15 +406,15 @@ function createSpeedRankFunction(values, invert = false) {
             return invert ? 9 : 0;
         }
         const logVal = Math.log10(shiftedValue);
-        
+
         if (logRange < 0.00001) {
             return invert ? 4 : 5;
         }
-        
+
         const normalized = (logVal - logMin) / logRange;
         let rank = 1 + Math.floor(normalized * 8);
         rank = Math.max(1, Math.min(8, rank));
-        
+
         return invert ? 9 - rank : rank;
     };
 }
@@ -447,7 +446,7 @@ function value_fixed(v) {
         return v.toFixed(2);
     } else {
         return v.toFixed(3);
-    }    
+    }
 }
 
 function lang_color(lang) {
@@ -540,7 +539,7 @@ function lang_rank_tab($results, lang_rank) {
                 }
             }
         }
-    });            
+    });
 }
 
 function hacking_tab(select_lang = 'c') {
@@ -554,12 +553,12 @@ function hacking_tab(select_lang = 'c') {
         $filters.append(`
             <button class="filter-btn" id="filter_button_${lang}" onclick="changeTab('hacking_tab', false, '${lang}')" style="border-left-color: ${lang_color(lang)}; border-left-width: 3px;">
                 ${lang}
-            </button>        
+            </button>
         `);
     }
 
     $results.append($filters);
-    $('.filters .filter-btn').removeClass('active');    
+    $('.filters .filter-btn').removeClass('active');
     $(`#filter_button_${select_lang}`).addClass('active');
     create_table($results, select_lang, window.Data.hacking[select_lang], 1);
 }
@@ -575,12 +574,12 @@ function hacking_tab_mem(select_lang = 'c') {
         $filters.append(`
             <button class="filter-btn" id="filter_button_${lang}" onclick="changeTab('hacking_tab_mem', false, '${lang}')" style="border-left-color: ${lang_color(lang)}; border-left-width: 3px;">
                 ${lang}
-            </button>        
+            </button>
         `);
     }
 
     $results.append($filters);
-    $('.filters .filter-btn').removeClass('active');    
+    $('.filters .filter-btn').removeClass('active');
     $(`#filter_button_${select_lang}`).addClass('active');
     create_table($results, select_lang, window.Data.hacking_mem[select_lang], 1);
 }
@@ -597,14 +596,14 @@ function history_tab(select_lang = 'c', key = 'history', tab = 'history_tab') {
         $filters.append(`
             <button class="filter-btn" id="filter_button_${lang}" onclick="changeTab('${tab}', false, '${lang}')" style="border-left-color: ${lang_color(lang)}; border-left-width: 3px;">
                 ${lang}
-            </button>        
+            </button>
         `);
     }
 
     $results.append($filters);
-    $('.filters .filter-btn').removeClass('active');    
+    $('.filters .filter-btn').removeClass('active');
     $(`#filter_button_${select_lang}`).addClass('active');
-    
+
     $results.append(`<div class=table_header><h2>History of language: ${select_lang}</h2>
         Note on history: this history does not yet claim to be accurate - it contains many changes to the test conditions that happened over the past 6 months (algorithm changes/fixes, host OS or Docker OS changes, even a CPU cooler replacement affected the results).
         Ideally, everything should be wiped and started from scratch. Later.
@@ -631,18 +630,18 @@ function history_tab(select_lang = 'c', key = 'history', tab = 'history_tab') {
     function prepareChartData(metricIndex) {
       const allDates = new Set();
       const datasets = [];
-      
+
       Object.entries(historyData).forEach(([lang, data]) => {
         data.forEach((row) => allDates.add(row[0]));
       });
-      
+
       const sortedDates = Array.from(allDates).sort();
       const colorPalette = [
         '#4CAF50', '#2196F3', '#FF9800', '#9C27B0', '#F44336',
         '#00BCD4', '#8BC34A', '#FF5722', '#795548', '#607D8B',
         '#3F51B5', '#009688', '#FFC107', '#E91E63', '#673AB7'
       ];
-      
+
       let colorIndex = 0;
       Object.entries(historyData).forEach(([lang, data]) => {
         const values = new Array(sortedDates.length).fill(null);
@@ -663,10 +662,10 @@ function history_tab(select_lang = 'c', key = 'history', tab = 'history_tab') {
           pointRadius: 4,
           pointHoverRadius: 6
         });
-        
+
         colorIndex++;
       });
-      
+
       return {
         labels: sortedDates,
         datasets: datasets
@@ -679,9 +678,9 @@ function history_tab(select_lang = 'c', key = 'history', tab = 'history_tab') {
         console.error('Canvas element not found!', metric.id);
         return;
       }
-      
+
       const ctx = canvas.getContext('2d');
-      
+
       new Chart(ctx, {
         type: 'line',
         data: prepareChartData(metric.index),
@@ -756,9 +755,9 @@ function top_tab() {
 
     const paretoButtons = [
         { id: 'charts',             label: 'Charts',                 color: '#607d8b' },
-        { id: 'pareto_rt_compile',  label: 'RtScore/Compile',      color: '#e74c3c' },
-        { id: 'pareto_rt_mem',      label: 'RtScore/Memory',       color: '#9b59b6' },
-        { id: 'pareto_rt_expr',     label: 'RtScore/Expressiveness', color: '#3498db' },
+        { id: 'pareto_rt_compile',  label: 'Performance/Compile',      color: '#e74c3c' },
+        { id: 'pareto_rt_mem',      label: 'Performance/Memory',       color: '#9b59b6' },
+        { id: 'pareto_rt_expr',     label: 'Performance/Expressiveness', color: '#3498db' },
         { id: 'pareto_expr_compile',label: 'Expressiveness/Compile', color: '#f39c12' },
         { id: 'pareto_boiler_lines', label: 'Boilerplate/LinesCount', color: '#16a085' },
         { id: 'pareto_coldwall_colduser', label: 'Cold Wall/Cold User', color: '#34495e' }
@@ -781,7 +780,7 @@ function top_tab() {
         <div id="top_panel_charts" class="top-panel">
             <div class="stats-grid">
                 <div class="stat-card" style="height: 840px">
-                    <h3>Runtime Score 0-100</h3>
+                    <h3>Performance 0-100</h3>
                     <div style="height: 800px; position: relative; min-width: 0; overflow: hidden;">
                     <canvas id="chart_runtime_score"></canvas>
                     </div>
@@ -815,9 +814,9 @@ function top_tab() {
     `);
 
     const paretoPanels = [
-        { id: 'pareto_rt_compile', title: 'Pareto: RtScore/Compile' },
-        { id: 'pareto_rt_mem', title: 'Pareto: RtScore/Memory' },
-        { id: 'pareto_rt_expr', title: 'Pareto: RtScore/Expressiveness' },
+        { id: 'pareto_rt_compile', title: 'Pareto: Performance/Compile' },
+        { id: 'pareto_rt_mem', title: 'Pareto: Performance/Memory' },
+        { id: 'pareto_rt_expr', title: 'Pareto: Performance/Expressiveness' },
         { id: 'pareto_expr_compile', title: 'Pareto: Expressiveness/Compile' },
         { id: 'pareto_boiler_lines', title: 'Pareto: Boilerplate/LinesCount' },
         { id: 'pareto_coldwall_colduser', title: 'Scatter: Compile Cold Wall/Compile Cold User' }
@@ -979,24 +978,24 @@ function initParetoCharts() {
 
     createParetoChartGeneric('chart_pareto_rt_compile', {
         xExtractor: compileExtractor, xLabel: 'Compile Cold WallTime, s', xLowerBetter: true,
-        yExtractor: scoreExtractor,   yLabel: 'Runtime Score',              yLowerBetter: false,
+        yExtractor: scoreExtractor,   yLabel: 'Performance',              yLowerBetter: false,
         yIsScore: true,
-        title: 'Pareto: RtScore/Compile'
+        title: 'Pareto: Performance/Compile'
     });
 
     createParetoChartGeneric('chart_pareto_rt_mem', {
         xExtractor: memoryExtractor, xLabel: 'Memory, Mb',        xLowerBetter: true,
-        yExtractor: scoreExtractor,  yLabel: 'Runtime Score',     yLowerBetter: false,
+        yExtractor: scoreExtractor,  yLabel: 'Performance',     yLowerBetter: false,
         yIsScore: true,
-        title: 'Pareto: RtScore/Memory'
+        title: 'Pareto: Performance/Memory'
     });
 
     createParetoChartGeneric('chart_pareto_rt_expr', {
         xExtractor: exprExtractor,   xLabel: 'Expressiveness, %', xLowerBetter: false,
         xAllowLog: false,
-        yExtractor: scoreExtractor,  yLabel: 'Runtime Score',     yLowerBetter: false,
+        yExtractor: scoreExtractor,  yLabel: 'Performance',     yLowerBetter: false,
         yIsScore: true,
-        title: 'Pareto: RtScore/Expressiveness'
+        title: 'Pareto: Performance/Expressiveness'
     });
 
     createParetoChartGeneric('chart_pareto_expr_compile', {
@@ -1513,9 +1512,9 @@ function createParetoChart(containerId, scoreData, compileData) {
             const n = typeof v === 'number' ? v : parseFloat(v);
             return isFinite(n) ? n : undefined;
         },
-        yLabel: 'Runtime Score',
+        yLabel: 'Performance',
         yLowerBetter: false,
-        title: 'Pareto: RtScore/Compile'
+        title: 'Pareto: Performance/Compile'
     });
 }
 
@@ -1524,41 +1523,41 @@ function createTopChart(containerId, data, title, lowerIsBetter, maxValue) {
         console.error('No data for chart:', containerId, data);
         return;
     }
-    
+
     const canvas = document.getElementById(containerId);
     if (!canvas) {
         console.error('Canvas not found:', containerId);
         return;
     }
-    
+
     const ctx = canvas.getContext('2d');
-    
+
     const up_header = data.up_header;
     const summary = data.summary.data;
-    
+
     const combined = up_header.map((name, index) => ({
         name: run_name_to_lang(name),
         value: summary[index]
     }));
-    
-    const sorted = lowerIsBetter 
+
+    const sorted = lowerIsBetter
         ? combined.sort((a, b) => a.value - b.value)
         : combined.sort((a, b) => b.value - a.value);
-    
+
     const colors = sorted.map(item => {
         return lang_color(run_name_to_lang_class_name(item.name));
     });
-    
+
     let max = maxValue;
     if (!max) {
         const values = sorted.map(item => item.value);
         max = Math.max(...values) * 1.15;
     }
-    
-    const axisLabel = lowerIsBetter 
+
+    const axisLabel = lowerIsBetter
         ? `${title} (lower is better)`
         : `${title} (higher is better)`;
-    
+
     new Chart(ctx, {
         type: 'bar',
         data: {
@@ -1624,24 +1623,24 @@ function createTopChartFromCompile(containerId, data, title) {
         console.error('No data for chart:', containerId, data);
         return;
     }
-    
+
     const canvas = document.getElementById(containerId);
     if (!canvas) {
         console.error('Canvas not found:', containerId);
         return;
     }
-    
+
     const ctx = canvas.getContext('2d');
-    
+
     const left_header = data.left_header;
     const map = data.map;
     const up_header = data.up_header;
-    
+
     let incrementalIndex = up_header.findIndex(h => h.includes("Cold WallTime, s"));
     if (incrementalIndex === -1) {
         incrementalIndex = 2;
     }
-    
+
     const combined = left_header.map((name, index) => {
         const row = map[index];
         const value = row[incrementalIndex] || 0;
@@ -1650,16 +1649,16 @@ function createTopChartFromCompile(containerId, data, title) {
             value: value
         };
     });
-    
+
     const sorted = combined.sort((a, b) => a.value - b.value);
-    
+
     const colors = sorted.map(item => {
         return lang_color(run_name_to_lang_class_name(item.name));
     });
-    
+
     const values = sorted.map(item => item.value);
     const max = Math.max(...values) * 1.15;
-    
+
     new Chart(ctx, {
         type: 'bar',
         data: {
@@ -1725,19 +1724,19 @@ function createTopChartFromSource(containerId, data, title) {
         console.error('No data for chart:', containerId, data);
         return;
     }
-    
+
     const canvas = document.getElementById(containerId);
     if (!canvas) {
         console.error('Canvas not found:', containerId);
         return;
     }
-    
+
     const ctx = canvas.getContext('2d');
-    
+
     const left_header = data.left_header;
     const map = data.map;
     const up_header = data.up_header;
-    
+
     let expressivenessIndex = up_header.findIndex(h => h.includes('Expressiveness vs Avg'));
     if (expressivenessIndex === -1) {
         expressivenessIndex = up_header.findIndex(h => h.includes('Expressiveness'));
@@ -1745,7 +1744,7 @@ function createTopChartFromSource(containerId, data, title) {
     if (expressivenessIndex === -1) {
         expressivenessIndex = up_header.length - 2;
     }
-    
+
     const combined = left_header.map((name, index) => {
         const row = map[index];
         const value = row[expressivenessIndex] || 0;
@@ -1754,16 +1753,16 @@ function createTopChartFromSource(containerId, data, title) {
             value: value
         };
     });
-    
+
     const sorted = combined.sort((a, b) => b.value - a.value);
-    
+
     const colors = sorted.map(item => {
         return lang_color(run_name_to_lang_class_name(item.name));
     });
-    
+
     const values = sorted.map(item => item.value);
     const max = Math.max(...values) * 1.15;
-    
+
     new Chart(ctx, {
         type: 'bar',
         data: {
@@ -1827,9 +1826,9 @@ function createTopChartFromSource(containerId, data, title) {
 function hacking_summary_tab() {
     const $results = $('#results');
     $results.empty();
-    
+
     $results.append(`<div class=table_header><h2>Hacking Summary</h2></div>`);
-    
+
     $results.append(`
         <div class="stats-grid">
             <div class="stat-card" style="height: 1640px">
@@ -1839,7 +1838,7 @@ function hacking_summary_tab() {
                 </div>
             </div>
             <div class="stat-card" style="height: 1640px">
-                <h3>Runtime Score, pts</h3>
+                <h3>Performance, pts</h3>
                 <div style="height: 1600px">
                 <canvas id="chart_hacking_rtscore"></canvas>
                 </div>
@@ -1852,7 +1851,7 @@ function hacking_summary_tab() {
             </div>
         </div>
     `);
-    
+
     setTimeout(() => {
         if (window.Data.hacking_data_runtime) {
             createHackingChart(
@@ -1863,22 +1862,22 @@ function hacking_summary_tab() {
                 300
             );
         }
-        
+
         if (window.Data.hacking_data_rtscore) {
             createHackingChart(
                 'chart_hacking_rtscore',
                 window.Data.hacking_data_rtscore,
-                'RtScore, pts',
+                'Performance, pts',
                 false,
                 100
             );
         }
-        
+
         if (window.Data.hacking_data_memory) {
             const memoryData = window.Data.hacking_data_memory;
             const maxMemory = Math.max(...memoryData.summary.data);
             const memoryLimit = maxMemory > 600 ? 600 : null;
-            
+
             createHackingChart(
                 'chart_hacking_memory',
                 memoryData,
@@ -1896,50 +1895,50 @@ function createHackingChart(containerId, data, title, lowerIsBetter, maxValue = 
         console.error('Canvas not found:', containerId);
         return;
     }
-    
+
     if (!data || !data.up_header || !data.summary || !data.summary.data) {
         console.error('Invalid data for chart:', containerId, data);
         return;
     }
-    
+
     const ctx = canvas.getContext('2d');
-    
+
     const up_header = data.up_header;
     const summary = data.summary.data;
-    
+
     const combined = up_header.map((name, index) => ({
         name: name,
         value: summary[index],
         originalValue: summary[index]
     }));
-    
+
     sorted = null;
     if (lowerIsBetter) {
         sorted = combined.sort((a, b) => a.value - b.value);
     } else {
         sorted = combined.sort((a, b) => b.value - a.value);
     }
-    
+
     const displayData = sorted.map(item => ({
         ...item,
         displayValue: maxValue !== null && item.value > maxValue ? maxValue : item.value,
         isClipped: maxValue !== null && item.value > maxValue
     }));
-    
+
     const colors = displayData.map(item => {
         const langName = item.name.split('/')[0];
         return lang_color(run_name_to_lang_class_name(langName));
     });
-    
+
     const displayValues = displayData.map(item => item.displayValue);
     const originalValues = displayData.map(item => item.originalValue);
-    
+
     let maxAxis = maxValue !== null ? maxValue * 1.05 : Math.max(...displayValues) * 1.15;
-    
-    const axisLabel = lowerIsBetter 
+
+    const axisLabel = lowerIsBetter
         ? `${title} (lower is better)`
         : `${title} (higher is better)`;
-    
+
     let chartTitle = title;
     if (maxValue !== null) {
         const maxOriginal = Math.max(...originalValues);
@@ -1947,12 +1946,12 @@ function createHackingChart(containerId, data, title, lowerIsBetter, maxValue = 
             chartTitle = `${title} (clipped at ${maxValue})`;
         }
     }
-    
+
     const existingChart = Chart.getChart(containerId);
     if (existingChart) {
         existingChart.destroy();
     }
-    
+
     new Chart(ctx, {
         type: 'bar',
         data: {
@@ -1984,7 +1983,7 @@ function createHackingChart(containerId, data, title, lowerIsBetter, maxValue = 
                             const originalValue = originalValues[index];
                             const displayValue = displayValues[index];
                             const isClipped = displayData[index].isClipped;
-                            
+
                             if (isClipped) {
                                 return `${title}: ${originalValue.toFixed(2)} (clipped)`;
                             }
@@ -2085,7 +2084,7 @@ function loadScriptOnDemand(scriptName, callback) {
         callback();
         return;
     }
-    
+
     const existingScripts = document.querySelectorAll(`script[src="${scriptName}"]`);
     if (existingScripts.length > 0) {
         loadedScripts[scriptName] = true;

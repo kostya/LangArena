@@ -1,7 +1,7 @@
 module helper
 
 import os
-import json
+import json2
 
 const im = 139968
 const ia = 3877
@@ -67,7 +67,7 @@ pub fn load_config(filename string) {
 		return
 	}
 
-	data := json.decode([]map[string]ConfigValue, content) or {
+	data := json2.decode[[]map[string]ConfigValue](content) or {
 		g.config = map[string]map[string]ConfigValue{}
 		g.order = []
 		return
@@ -78,8 +78,11 @@ pub fn load_config(filename string) {
 
 	for item in data {
 		name_val := item['name'] or { continue }
-		name := if name_val is string { name_val } else { continue
-		 }
+		name := if name_val is string {
+			name_val
+		} else {
+			continue
+		}
 
 		mut inner_map := map[string]ConfigValue{}
 		for k, v in item {

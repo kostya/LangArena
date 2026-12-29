@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using CsvHelper;
-using CsvHelper.Configuration;
 
 public class CsvParse : Benchmark
 {
@@ -40,20 +39,22 @@ public class CsvParse : Benchmark
 
     private List<Point> ParsePoints(string csvData)
     {
-        using var reader = new StringReader(csvData);
-        using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
+        var options = new CsvReaderOptions
         {
-            HasHeaderRecord = false,
-            Mode = CsvMode.RFC4180
-        });
+            HasHeader = false,
+            Mode = CsvMode.Rfc4180,
+            Separator = ','
+        };
+
+        using var csv = CsvReader.FromText(csvData, options);
 
         var records = new List<Point>();
 
         while (csv.Read())
         {
-            var x = csv.GetField<double>(1);
-            var z = csv.GetField<double>(3);
-            var y = csv.GetField<double>(5);
+            var x = csv.Parse<double>(1);
+            var z = csv.Parse<double>(3);
+            var y = csv.Parse<double>(5);
             records.Add(new Point(x, y, z));
         }
 
