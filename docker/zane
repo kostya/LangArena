@@ -1,0 +1,10 @@
+FROM langarena:base
+
+ARG cli_version=v0.36
+ARG compiler_version=v0.80
+ARG cli_sha256=346558c33ed601e8d56c732d2c829c088a3fdc447810201fbd5e1831fa4ab41d
+ENV ZANE_HOME=/opt/zane-home
+RUN curl -fL "https://github.com/zane-lang/zane/releases/download/${cli_version}/zane-linux-x86_64" -o /usr/local/bin/zane \
+    && echo "${cli_sha256}  /usr/local/bin/zane" | sha256sum -c - \
+    && chmod +x /usr/local/bin/zane \
+    && zane toolchain install "${compiler_version}"
