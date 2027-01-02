@@ -1,0 +1,91 @@
+import {Config, add32} from "./bench.vok";
+
+type Vector = { x: f64; y: f64; z: f64; };
+function Vector.scale(self: Vector, s: f64): Vector { return { x: self.x * s, y: self.y * s, z: self.z * s }; }
+function Vector.add(self: Vector, o: Vector): Vector { return { x: self.x + o.x, y: self.y + o.y, z: self.z + o.z }; }
+function Vector.sub(self: Vector, o: Vector): Vector { return { x: self.x - o.x, y: self.y - o.y, z: self.z - o.z }; }
+function Vector.dot(self: Vector, o: Vector): f64 { return self.x * o.x + self.y * o.y + self.z * o.z; }
+function Vector.magnitude(self: Vector): f64 { return sqrt(self.dot(self)); }
+function Vector.normalize(self: Vector): Vector {
+    const magnitude = self.magnitude();
+    if (magnitude === 0.0) { return { x: 0.0, y: 0.0, z: 0.0 }; }
+    return self.scale(1.0 / magnitude);
+}
+
+type Color = { r: f64; g: f64; b: f64; };
+function Color.scale(self: Color, s: f64): Color { return { r: self.r * s, g: self.g * s, b: self.b * s }; }
+function Color.add(self: Color, o: Color): Color { return { r: self.r + o.r, g: self.g + o.g, b: self.b + o.b }; }
+
+type Ray = { orig: Vector; dir: Vector; };
+type Sphere = { center: Vector; radius: f64; color: Color; };
+function Sphere.normal(self: Sphere, point: Vector): Vector { return point.sub(self.center).normalize(); }
+type Light = { position: Vector; color: Color; };
+type Hit = { sphere: Sphere; distance: f64; };
+
+function intersect(ray: Ray, sphere: Sphere): Option<f64> {
+    const l = sphere.center.sub(ray.orig);
+    const tca = l.dot(ray.dir);
+    if (tca < 0.0) { return undefined; }
+    const d2 = l.dot(l) - tca * tca;
+    const r2 = sphere.radius * sphere.radius;
+    if (d2 > r2) { return undefined; }
+    const t0 = tca - sqrt(r2 - d2);
+    if (t0 > 10000.0) { return undefined; }
+    return t0;
+}
+function clamp(x: f64, a: f64, b: f64): f64 {
+    if (x < a) { return a; }
+    if (x > b) { return b; }
+    return x;
+}
+function diffuseShading(point: Vector, sphere: Sphere, light: Light): Color {
+    const n = sphere.normal(point);
+    const lam = clamp(light.position.sub(point).normalize().dot(n), 0.0, 1.0);
+    return light.color.scale(lam * 0.5).add(sphere.color.scale(0.3));
+}
+function shadePixel(ray: Ray, hit: Hit, light: Light): i64 {
+    const point = ray.orig.add(ray.dir.scale(hit.distance));
+    const color = diffuseShading(point, hit.sphere, light);
+    return Math.min(Math.max(i64((color.r + color.g + color.b) / 3.0 * 6.0), 0), 5);
+}
+function firstHit(ray: Ray, scene: Vec<Sphere>): Option<Hit> {
+    for (const sphere of scene) {
+        const distance = intersect(ray, sphere);
+        if (distance !== undefined) { return { sphere, distance }; }
+    }
+    return undefined;
+}
+
+const LUT: bytes = b".-+*XM";
+const SCENE: Vec<Sphere> = [
+    { center: { x: -1.0, y: 0.0, z: 3.0 }, radius: 0.3, color: { r: 1.0, g: 0.0, b: 0.0 } },
+    { center: { x: 0.0, y: 0.0, z: 3.0 }, radius: 0.8, color: { r: 0.0, g: 1.0, b: 0.0 } },
+    { center: { x: 1.0, y: 0.0, z: 3.0 }, radius: 0.4, color: { r: 0.0, g: 0.0, b: 1.0 } }
+];
+const LIGHT: Light = { position: { x: 0.7, y: -1.0, z: 1.7 }, color: { r: 1.0, g: 1.0, b: 1.0 } };
+
+export class TextRaytracer {
+    w: i64;
+    h: i64;
+    result: u64 = 0u;
+    constructor(c: Config) {
+        this.w = c.integer("w");
+        this.h = c.integer("h");
+    }
+    prepare(): void {}
+    run(iteration: i64): void {
+        for (const j of range(0, this.h)) {
+            for (const i of range(0, this.w)) {
+                const fw = f64(this.w);
+                const fh = f64(this.h);
+                const dir: Vector = { x: (f64(i) - fw / 2.0) / fw, y: (f64(j) - fh / 2.0) / fh, z: 1.0 };
+                const ray: Ray = { orig: { x: 0.0, y: 0.0, z: 0.0 }, dir: dir.normalize() };
+                const hit = firstHit(ray, SCENE);
+                let pixel = 32u;
+                if (hit !== undefined) { pixel = LUT[shadePixel(ray, hit, LIGHT)]; }
+                this.result = add32(this.result, pixel);
+            }
+        }
+    }
+    checksum(): u64 { return this.result; }
+}

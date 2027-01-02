@@ -43,6 +43,7 @@ Participating Compilers/Runtimes:
 * `JavaScript`: [Node](https://nodejs.org/), [Bun](https://bun.sh/), [Deno](https://deno.com/)
 * `Gossamer`: [Gossamer](https://gossamer-lang.org)
 * `Goose`: [Goose](https://github.com/aardappel/goose), [Goose.go](https://github.com/robtandy/goose.go)
+* `Vok`: [Vok](https://vok.sh)
 
 ## Benchmarking Methodology
 

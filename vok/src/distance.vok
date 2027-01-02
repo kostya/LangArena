@@ -1,0 +1,111 @@
+import {Config, Random, add32} from "./bench.vok";
+
+type Pair = { a: string; b: string; };
+function randomString(length: i64, random: Random): string {
+    let text: bytes = b"";
+    for (const i of range(0, length)) { text.push(97u + u64(random.nextInt(10))); }
+    return string(text);
+}
+function generatePairs(count: i64, size: i64, random: Random): Vec<Pair> {
+    let pairs: Vec<Pair> = [];
+    for (const i of range(0, count)) {
+        const length1 = random.nextInt(size) + 4;
+        const length2 = random.nextInt(size) + 4;
+        const a = randomString(length1, random);
+        const b = randomString(length2, random);
+        pairs.push({ a, b });
+    }
+    return pairs;
+}
+
+function jaro(a: string, b: string): f64 {
+    const s1 = utf8(a);
+    const s2 = utf8(b);
+    const len1 = s1.length;
+    const len2 = s2.length;
+    if (len1 === 0 || len2 === 0) { return 0.0; }
+    const matchDistance = Math.max(Math.max(len1, len2) / 2 - 1, 0);
+    let matches1 = new Array(len1).fill(false);
+    let matches2 = new Array(len2).fill(false);
+    let matches: i64 = 0;
+    for (const i of range(0, len1)) {
+        const start = Math.max(i - matchDistance, 0);
+        const end = Math.min(i + matchDistance, len2 - 1);
+        for (const j of range(start, end + 1)) {
+            if (!matches2[j] && s1[i] === s2[j]) {
+                matches1[i] = true;
+                matches2[j] = true;
+                matches += 1;
+                break;
+            }
+        }
+    }
+    if (matches === 0) { return 0.0; }
+    let transpositions: i64 = 0;
+    let k: i64 = 0;
+    for (const i of range(0, len1)) {
+        if (!matches1[i]) { continue; }
+        while (k < len2 && !matches2[k]) { k += 1; }
+        if (k < len2) {
+            if (s1[i] !== s2[k]) { transpositions += 1; }
+            k += 1;
+        }
+    }
+    transpositions = transpositions / 2;
+    const m = f64(matches);
+    return (m / f64(len1) + m / f64(len2) + (m - f64(transpositions)) / m) / 3.0;
+}
+
+const N: i64 = 4;
+function gram(s: bytes, i: i64): u64 { return (s[i] << 24u) | (s[i + 1] << 16u) | (s[i + 2] << 8u) | s[i + 3]; }
+function ngram(a: string, b: string): f64 {
+    const s1 = utf8(a);
+    const s2 = utf8(b);
+    if (s1.length < N || s2.length < N) { return 0.0; }
+    let grams1 = new Map<u32, i32>(); grams1.reserve(s1.length);
+    for (const i of range(0, s1.length - N + 1)) { grams1.merge(gram(s1, i), 1, (x, y) => x + y); }
+    let grams2 = new Map<u32, i32>(); grams2.reserve(s2.length);
+    let intersection: i64 = 0;
+    for (const i of range(0, s2.length - N + 1)) {
+        const g = gram(s2, i);
+        const count2 = grams2.merge(g, 1, (x, y) => x + y);
+        const count1 = grams1.get(g);
+        if (count1 !== undefined) { if (count2 <= count1) { intersection += 1; } }
+    }
+    return f64(intersection) / f64(grams1.size() + grams2.size());
+}
+
+export class Jaro {
+    count: i64;
+    size: i64;
+    random: Random;
+    pairs: Vec<Pair> = [];
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) {
+        this.count = c.integer("count");
+        this.size = c.integer("size");
+        this.random = random;
+    }
+    prepare(): void { this.pairs = generatePairs(this.count, this.size, this.random); }
+    run(iteration: i64): void {
+        for (const p of this.pairs) { this.result = add32(this.result, u64(jaro(p.a, p.b) * 1000.0)); }
+    }
+    checksum(): u64 { return this.result; }
+}
+export class NGram {
+    count: i64;
+    size: i64;
+    random: Random;
+    pairs: Vec<Pair> = [];
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) {
+        this.count = c.integer("count");
+        this.size = c.integer("size");
+        this.random = random;
+    }
+    prepare(): void { this.pairs = generatePairs(this.count, this.size, this.random); }
+    run(iteration: i64): void {
+        for (const p of this.pairs) { this.result = add32(this.result, u64(ngram(p.a, p.b) * 1000.0)); }
+    }
+    checksum(): u64 { return this.result; }
+}

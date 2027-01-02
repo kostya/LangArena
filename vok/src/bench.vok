@@ -1,0 +1,51 @@
+import {Json} from "vok/json";
+import * as Text from "vok/text";
+
+export interface Benchmark {
+    prepare(self: Self): void;
+    run(self: Self, iteration: i64): void;
+    checksum(self: Self): u64;
+}
+
+const MASK32 = 4294967295u;
+export function add32(a: u64, b: u64): u64 { return (a + b) & MASK32; }
+
+export class Random {
+    last: i64 = 42;
+    constructor() {}
+    reset(): void { this.last = 42; }
+    nextInt(max: i64): i64 {
+        this.last = (this.last * 3877 + 29573) % 139968;
+        return i64(f64(this.last) / 139968.0 * f64(max));
+    }
+    nextFloat(max: f64): f64 {
+        this.last = (this.last * 3877 + 29573) % 139968;
+        return max * f64(this.last) / 139968.0;
+    }
+}
+
+export function checksumBytes(data: bytes): u64 {
+    let hash = 5381u;
+    for (const byte of data) { hash = ((hash << 5u) + hash + byte) & MASK32; }
+    return hash;
+}
+export function checksumString(text: string): u64 { return checksumBytes(utf8(text)); }
+export function checksumFloat(value: f64): u64 { return checksumString(Text.fixed(value, 7)); }
+
+export type Config = { entry: Json; };
+export function Config.has(self: Config, field: string): bool { return self.entry.get(field) !== undefined; }
+export function Config.integer(self: Config, field: string): i64 {
+    const value = self.entry.get(field) ?? { kind: "null" };
+    if (value.kind === "number") { return i64(value.value); }
+    return 0;
+}
+export function Config.text(self: Config, field: string): string {
+    const value = self.entry.get(field) ?? { kind: "null" };
+    if (value.kind === "string") { return value.value; }
+    return "";
+}
+export function Config.iterations(self: Config): i64 { return self.integer("iterations"); }
+export function Config.warmupIterations(self: Config): i64 {
+    if (self.has("warmup_iterations")) { return self.integer("warmup_iterations"); }
+    return Math.max(self.iterations() / 5, 1);
+}

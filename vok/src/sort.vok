@@ -1,0 +1,101 @@
+import {Config, Random, add32} from "./bench.vok";
+
+function quickSort(a: mut Vec<i32>, low: i64, high: i64): void {
+    if (low >= high) { return; }
+    const pivot = a[(low + high) / 2];
+    let i = low;
+    let j = high;
+    while (i <= j) {
+        while (a[i] < pivot) { i += 1; }
+        while (a[j] > pivot) { j -= 1; }
+        if (i <= j) {
+            const t = a[i];
+            a[i] = a[j];
+            a[j] = t;
+            i += 1;
+            j -= 1;
+        }
+    }
+    quickSort(a, low, j);
+    quickSort(a, i, high);
+}
+
+function mergeSort(a: mut Vec<i32>): void {
+    let temp: Vec<i32> = new Array(a.length).fill(0);
+    mergeSortRange(a, temp, 0, a.length - 1);
+}
+function mergeSortRange(a: mut Vec<i32>, temp: mut Vec<i32>, left: i64, right: i64): void {
+    if (left >= right) { return; }
+    const mid = (left + right) / 2;
+    mergeSortRange(a, temp, left, mid);
+    mergeSortRange(a, temp, mid + 1, right);
+    merge(a, temp, left, mid, right);
+}
+function merge(a: mut Vec<i32>, temp: mut Vec<i32>, left: i64, mid: i64, right: i64): void {
+    for (const i of range(left, right + 1)) { temp[i] = a[i]; }
+    let i = left;
+    let j = mid + 1;
+    let k = left;
+    while (i <= mid && j <= right) {
+        if (temp[i] <= temp[j]) { a[k] = temp[i]; i += 1; }
+        else { a[k] = temp[j]; j += 1; }
+        k += 1;
+    }
+    while (i <= mid) { a[k] = temp[i]; i += 1; k += 1; }
+}
+
+type Data = { values: Vec<i32>; random: Random; result: u64; };
+function Data.prepare(self: mut Data, size: i64): void {
+    for (const i of range(0, size)) { self.values.push(self.random.nextInt(1000000)); }
+}
+function Data.sample(self: mut Data, values: Vec<i32>): void {
+    self.result = add32(self.result, u64(values[self.random.nextInt(values.length)]));
+}
+
+export class SortQuick {
+    size: i64;
+    data: Data;
+    constructor(c: Config, random: Random) {
+        this.size = c.integer("size");
+        this.data = { values: [], random, result: 0u };
+    }
+    prepare(): void { this.data.prepare(this.size); }
+    run(iteration: i64): void {
+        this.data.sample(this.data.values);
+        let sorted = this.data.values;
+        quickSort(sorted, 0, sorted.length - 1);
+        this.data.sample(sorted);
+    }
+    checksum(): u64 { return this.data.result; }
+}
+export class SortMerge {
+    size: i64;
+    data: Data;
+    constructor(c: Config, random: Random) {
+        this.size = c.integer("size");
+        this.data = { values: [], random, result: 0u };
+    }
+    prepare(): void { this.data.prepare(this.size); }
+    run(iteration: i64): void {
+        this.data.sample(this.data.values);
+        let sorted = this.data.values;
+        mergeSort(sorted);
+        this.data.sample(sorted);
+    }
+    checksum(): u64 { return this.data.result; }
+}
+export class SortSelf {
+    size: i64;
+    data: Data;
+    constructor(c: Config, random: Random) {
+        this.size = c.integer("size");
+        this.data = { values: [], random, result: 0u };
+    }
+    prepare(): void { this.data.prepare(this.size); }
+    run(iteration: i64): void {
+        this.data.sample(this.data.values);
+        const sorted = this.data.values.toSorted((a, b) => a < b);
+        this.data.sample(sorted);
+    }
+    checksum(): u64 { return this.data.result; }
+}

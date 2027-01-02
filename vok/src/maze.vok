@@ -1,0 +1,249 @@
+import {Config, Random, add32} from "./bench.vok";
+
+const WALL: i64 = 0;
+const SPACE: i64 = 1;
+const START: i64 = 2;
+const FINISH: i64 = 3;
+const BORDER: i64 = 4;
+const MAX: i64 = 2147483647;
+
+function isWalkable(kind: i64): bool { return kind === SPACE || kind === START || kind === FINISH; }
+class Cell {
+    kind: i32 = WALL;
+    x: i32;
+    y: i32;
+    neighbors: Vec<Cell> = [];
+
+    constructor(x: i64, y: i64) { this.x = x; this.y = y; }
+    reset(): void { if (this.kind === SPACE) { this.kind = WALL; } }
+    walkableNeighbors(): i64 {
+        let count: i64 = 0;
+        for (const n of this.neighbors) {
+            if (isWalkable(n.kind)) { count += 1; }
+        }
+        return count;
+    }
+}
+
+type Maze = { width: i64; height: i64; start: Cell; finish: Cell; cells: Vec<Vec<Cell>>; };
+function maze(w: i64, h: i64, random: Random): Maze {
+    const width = Math.max(w, 5);
+    const height = Math.max(h, 5);
+    let cells: Vec<Vec<Cell>> = [];
+    for (const y of range(0, height)) {
+        let row: Vec<Cell> = [];
+        for (const x of range(0, width)) {
+            row.push(new Cell(x, y));
+        }
+        cells.push(row);
+    }
+    const m: Maze = { width, height, start: cells[1][1], finish: cells[height - 2][width - 2], cells };
+    m.linkNeighbors(random);
+    return m;
+}
+function Maze.markEnds(self: Maze): void {
+    self.start.kind = START;
+    self.finish.kind = FINISH;
+}
+function Maze.linkNeighbors(self: Maze, random: Random): void {
+    for (const y of range(0, self.height)) {
+        for (const x of range(0, self.width)) {
+            if (x === 0 || y === 0 || x === self.width - 1 || y === self.height - 1) {
+                self.cells[y][x].kind = BORDER;
+                continue;
+            }
+            let neighbors: Vec<Cell> = [
+                self.cells[y - 1][x],
+                self.cells[y + 1][x],
+                self.cells[y][x + 1],
+                self.cells[y][x - 1]
+            ];
+            for (const t of range(0, 4)) {
+                const i = random.nextInt(4);
+                const j = random.nextInt(4);
+                if (i !== j) {
+                    const swapped = neighbors[i];
+                    neighbors[i] = neighbors[j];
+                    neighbors[j] = swapped;
+                }
+            }
+            const cell = self.cells[y][x];
+            cell.neighbors = neighbors;
+        }
+    }
+    self.markEnds();
+}
+function Maze.reset(self: Maze): void {
+    for (const row of self.cells) { for (const cell of row) { cell.reset(); } }
+    self.markEnds();
+}
+function dig(start: Cell): void {
+    let stack: Vec<Cell> = [start];
+    while (true) {
+        const at = stack.pop();
+        if (at === undefined) { break; }
+        if (at.walkableNeighbors() !== 1) { continue; }
+        at.kind = SPACE;
+        for (const n of at.neighbors) {
+            if (n.kind === WALL) { stack.push(n); }
+        }
+    }
+}
+function ensureOpenFinish(at: Cell): void {
+    at.kind = SPACE;
+    if (at.walkableNeighbors() > 1) { return; }
+    for (const n of at.neighbors) {
+        if (n.kind === WALL) { ensureOpenFinish(n); }
+    }
+}
+function Maze.generate(self: Maze): void {
+    for (const n of self.start.neighbors) {
+        if (n.kind === WALL) { dig(n); }
+    }
+    for (const n of self.finish.neighbors) {
+        if (n.kind === WALL) { ensureOpenFinish(n); }
+    }
+}
+function Maze.middleCell(self: Maze): Cell { return self.cells[self.height / 2][self.width / 2]; }
+function Maze.checksum(self: Maze): u64 {
+    let hash = 2166136261u;
+    for (const row of self.cells) {
+        for (const cell of row) {
+            if (cell.kind === SPACE) { hash = ((hash ^ u64(cell.x * cell.y)) * 16777619u) & 4294967295u; }
+        }
+    }
+    return hash;
+}
+function middleChecksum(path: Vec<Cell>): u64 {
+    if (path.length === 0) { return 0u; }
+    const cell = path[path.length / 2];
+    return u64(cell.x * cell.y);
+}
+
+export class MazeGenerator {
+    maze: Maze;
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.maze = maze(c.integer("w"), c.integer("h"), random); }
+    prepare(): void {}
+    run(iteration: i64): void {
+        this.maze.reset();
+        this.maze.generate();
+        this.result = add32(this.result, u64(this.maze.middleCell().kind));
+    }
+    checksum(): u64 { return add32(this.result, this.maze.checksum()); }
+}
+
+type PathStep = { at: Cell; parent: i32; };
+function bfs(maze: Maze, start: Cell, target: Cell): Vec<Cell> {
+    if (start === target) { return [start]; }
+    let visited: Vec<Vec<bool>> = [];
+    for (const y of range(0, maze.height)) { visited.push(new Array(maze.width).fill(false)); }
+    let path: Vec<PathStep> = [{ at: start, parent: -1 }];
+    let queue: Vec<i32> = [0];
+    let head: i64 = 0;
+    visited[start.y][start.x] = true;
+    while (head < queue.length) {
+        const id = queue[head];
+        head += 1;
+        const at = path[id].at;
+        for (const n of at.neighbors) {
+            if (n === target) {
+                let result: Vec<Cell> = [target];
+                let current: i64 = id;
+                while (current >= 0) {
+                    result.push(path[current].at);
+                    current = path[current].parent;
+                }
+                return result.toReversed();
+            }
+            if (isWalkable(n.kind) && !visited[n.y][n.x]) {
+                visited[n.y][n.x] = true;
+                path.push({ at: n, parent: id });
+                queue.push(path.length - 1);
+            }
+        }
+    }
+    return [];
+}
+
+export class MazeBfs {
+    maze: Maze;
+    path: Vec<Cell> = [];
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.maze = maze(c.integer("w"), c.integer("h"), random); }
+    prepare(): void { this.maze.generate(); }
+    run(iteration: i64): void {
+        const maze = this.maze;
+        this.path = bfs(maze, maze.start, maze.finish);
+        this.result = add32(this.result, u64(this.path.length));
+    }
+    checksum(): u64 { return add32(this.result, middleChecksum(this.path)); }
+}
+
+export type Open = { fScore: i32; index: i32; };
+export function Open.less(self: Open, other: Open): bool {
+    if (self.fScore !== other.fScore) { return self.fScore < other.fScore; }
+    return self.index < other.index;
+}
+
+function distance(a: i64, b: i64): i64 { return Math.max(a - b, b - a); }
+function heuristic(a: Cell, b: Cell): i64 { return distance(a.x, b.x) + distance(a.y, b.y); }
+function aStar(maze: Maze, start: Cell, target: Cell): Vec<Cell> {
+    if (start === target) { return [start]; }
+    const width = maze.width;
+    const size = width * maze.height;
+    const startIdx = start.y * width + start.x;
+    const targetIdx = target.y * width + target.x;
+    let cameFrom: Vec<i32> = new Array(size).fill(-1);
+    let gScore: Vec<i32> = new Array(size).fill(MAX);
+    let bestF: Vec<i32> = new Array(size).fill(MAX);
+    let open = new Heap<Open>();
+    gScore[startIdx] = 0;
+    const fStart = heuristic(start, target);
+    bestF[startIdx] = fStart;
+    open.push({ fScore: fStart, index: startIdx });
+    while (true) {
+        const entry = open.pop();
+        if (entry === undefined) { return []; }
+        const current = entry.index;
+        if (entry.fScore !== bestF[current]) { continue; }
+        if (current === targetIdx) {
+            let path: Vec<Cell> = [];
+            let at: i64 = current;
+            while (at !== -1) {
+                path.push(maze.cells[at / width][at % width]);
+                at = cameFrom[at];
+            }
+            return path.toReversed();
+        }
+        const cell = maze.cells[current / width][current % width];
+        const tentative = gScore[current] + 1;
+        for (const n of cell.neighbors) {
+            if (!isWalkable(n.kind)) { continue; }
+            const neighborIdx = n.y * width + n.x;
+            if (tentative < gScore[neighborIdx]) {
+                cameFrom[neighborIdx] = current;
+                gScore[neighborIdx] = tentative;
+                const f = tentative + heuristic(n, target);
+                if (f < bestF[neighborIdx]) {
+                    bestF[neighborIdx] = f;
+                    open.push({ fScore: f, index: neighborIdx });
+                }
+            }
+        }
+    }
+}
+
+export class MazeAStar {
+    maze: Maze;
+    path: Vec<Cell> = [];
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.maze = maze(c.integer("w"), c.integer("h"), random); }
+    prepare(): void { this.maze.generate(); }
+    run(iteration: i64): void {
+        const maze = this.maze;
+        this.path = aStar(maze, maze.start, maze.finish);
+        this.result = add32(this.result, u64(this.path.length));
+    }
+    checksum(): u64 { return add32(this.result, middleChecksum(this.path)); }
+}

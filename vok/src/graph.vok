@@ -1,0 +1,132 @@
+import {Config, Random, add32} from "./bench.vok";
+
+const MAX: i64 = 2147483647;
+
+type Graph = { vertices: i64; jumps: i64; jumpLen: i64; adj: Vec<Vec<i32>>; };
+function graph(c: Config): Graph {
+    const vertices = c.integer("vertices");
+    let adj: Vec<Vec<i32>> = [];
+    for (const i of range(0, vertices)) { adj.push([]); }
+    return { vertices, jumps: c.integer("jumps"), jumpLen: c.integer("jump_len"), adj };
+}
+function Graph.addEdge(self: mut Graph, u: i64, v: i64): void {
+    self.adj[u].push(v);
+    self.adj[v].push(u);
+}
+function Graph.generateRandom(self: mut Graph, random: Random): void {
+    for (const i of range(1, self.vertices)) { self.addEdge(i, i - 1); }
+    for (const v of range(0, self.vertices)) {
+        const count = random.nextInt(self.jumps);
+        for (const j of range(0, count)) {
+            const u = v + random.nextInt(self.jumpLen) - self.jumpLen / 2;
+            if (u >= 0 && u < self.vertices && u !== v) { self.addEdge(v, u); }
+        }
+    }
+}
+
+type Step = { vertex: i32; distance: i32; };
+
+function bfs(g: Graph, start: i64, target: i64): i64 {
+    if (start === target) { return 0; }
+    let visited = new Array(g.vertices).fill(false);
+    let queue: Vec<Step> = [{ vertex: start, distance: 0 }];
+    let head: i64 = 0;
+    visited[start] = true;
+    while (head < queue.length) {
+        const step = queue[head];
+        head += 1;
+        for (const neighbor of g.adj[step.vertex]) {
+            if (neighbor === target) { return step.distance + 1; }
+            if (!visited[neighbor]) {
+                visited[neighbor] = true;
+                queue.push({ vertex: neighbor, distance: step.distance + 1 });
+            }
+        }
+    }
+    return -1;
+}
+
+function dfs(g: Graph, start: i64, target: i64): i64 {
+    if (start === target) { return 0; }
+    let visited = new Array(g.vertices).fill(false);
+    let stack: Vec<Step> = [{ vertex: start, distance: 0 }];
+    let best = MAX;
+    while (true) {
+        const step = stack.pop();
+        if (step === undefined) { break; }
+        if (visited[step.vertex] || step.distance >= best) { continue; }
+        visited[step.vertex] = true;
+        for (const neighbor of g.adj[step.vertex]) {
+            if (neighbor === target) { best = Math.min(best, step.distance + 1); }
+            else if (!visited[neighbor]) { stack.push({ vertex: neighbor, distance: step.distance + 1 }); }
+        }
+    }
+    if (best === MAX) { return -1; }
+    return best;
+}
+
+export type Open = { fScore: i32; vertex: i32; };
+export function Open.less(self: Open, other: Open): bool { return self.fScore < other.fScore; }
+
+function heuristic(v: i64, target: i64): i64 { return target - v; }
+function aStar(g: Graph, start: i64, target: i64): i64 {
+    if (start === target) { return 0; }
+    let gScore: Vec<i32> = new Array(g.vertices).fill(MAX);
+    let bestF: Vec<i32> = new Array(g.vertices).fill(MAX);
+    let open = new Heap<Open>();
+    gScore[start] = 0;
+    const fStart = heuristic(start, target);
+    bestF[start] = fStart;
+    open.push({ fScore: fStart, vertex: start });
+    while (true) {
+        const entry = open.pop();
+        if (entry === undefined) { return -1; }
+        const current = entry.vertex;
+        if (current === target) { return gScore[current]; }
+        for (const neighbor of g.adj[current]) {
+            const tentative = gScore[current] + 1;
+            if (tentative < gScore[neighbor]) {
+                gScore[neighbor] = tentative;
+                const f = tentative + heuristic(neighbor, target);
+                if (f < bestF[neighbor]) {
+                    bestF[neighbor] = f;
+                    open.push({ fScore: f, vertex: neighbor });
+                }
+            }
+        }
+    }
+}
+
+export class GraphBfs {
+    graph: Graph;
+    random: Random;
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.graph = graph(c); this.random = random; }
+    prepare(): void { this.graph.generateRandom(this.random); }
+    run(iteration: i64): void {
+        this.result = add32(this.result, u64(bfs(this.graph, 0, this.graph.vertices - 1)));
+    }
+    checksum(): u64 { return this.result; }
+}
+export class GraphDfs {
+    graph: Graph;
+    random: Random;
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.graph = graph(c); this.random = random; }
+    prepare(): void { this.graph.generateRandom(this.random); }
+    run(iteration: i64): void {
+        this.result = add32(this.result, u64(dfs(this.graph, 0, this.graph.vertices - 1)));
+    }
+    checksum(): u64 { return this.result; }
+}
+export class GraphAStar {
+    graph: Graph;
+    random: Random;
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.graph = graph(c); this.random = random; }
+    prepare(): void { this.graph.generateRandom(this.random); }
+    run(iteration: i64): void {
+        this.result = add32(this.result, u64(aStar(this.graph, 0, this.graph.vertices - 1)));
+    }
+    checksum(): u64 { return this.result; }
+}

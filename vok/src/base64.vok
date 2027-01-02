@@ -1,0 +1,33 @@
+import {Config, add32, checksumString} from "./bench.vok";
+import {base64Decode, base64Encode} from "vok/text";
+
+export class Base64Encode {
+    text: string;
+    encoded: string = "";
+    result: u64 = 0u;
+    constructor(c: Config) { this.text = "a".repeat(c.integer("size")); }
+    prepare(): void {}
+    run(iteration: i64): void {
+        this.encoded = base64Encode(utf8(this.text));
+        this.result = add32(this.result, u64(this.encoded.byteLength));
+    }
+    checksum(): u64 {
+        return checksumString(`encode ${this.text.slice(0, 4)}... to ${this.encoded.slice(0, 4)}...: ${this.result}`);
+    }
+}
+
+export class Base64Decode {
+    encoded: string;
+    decoded: bytes = b"";
+    result: u64 = 0u;
+    constructor(c: Config) { this.encoded = base64Encode(utf8("a".repeat(c.integer("size")))); }
+    prepare(): void {}
+    run(iteration: i64): void {
+        this.decoded = base64Decode(this.encoded)!;
+        this.result = add32(this.result, u64(this.decoded.length));
+    }
+    checksum(): u64 {
+        const head = string(this.decoded.slice(0, 4));
+        return checksumString(`decode ${this.encoded.slice(0, 4)}... to ${head}...: ${this.result}`);
+    }
+}

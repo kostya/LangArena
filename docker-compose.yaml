@@ -633,6 +633,22 @@ services:
     depends_on:
       - rust
 
+  vok:
+    <<: *shared
+    image: langarena:vok
+    working_dir: /src/vok
+    build:
+      dockerfile: docker/vok
+      args:
+        # https://github.com/vok-sh/vok/releases
+        version: "0.6.9"
+    volumes:
+      - .:/src
+      - ./cache/build/vok/target:/src/vok/target
+      - ./cache/build/vok/cache:/root/.cache/vok
+    depends_on:
+      - base
+
   goose_clang:
     <<: *shared
     image: langarena:goose_clang

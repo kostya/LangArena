@@ -1,0 +1,87 @@
+import {Config, add32, checksumString} from "./bench.vok";
+import {Regex, regex} from "vok/regex";
+
+const LOREM = "Lorem {ipsum} dolor {sit} amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore {et} dolore magna aliqua. ";
+
+type Template = { text: string; vars: Map<string, string>; };
+function template(count: i64): Template {
+    const firstNames = ["John", "Jane", "Bob", "Alice", "Charlie", "Diana", "Sarah", "Mike"];
+    const lastNames = ["Smith", "Johnson", "Brown", "Taylor", "Wilson", "Davis", "Miller", "Jones"];
+    const cities = ["New York", "Los Angeles", "Chicago", "Houston", "Phoenix", "San Francisco"];
+    let vars = new Map<string, string>();
+    let parts = [`<html><body><h1>{{TITLE}}</h1><p>${LOREM}</p><table>`];
+    vars.set("TITLE", "Template title");
+    for (const i of range(0, count)) {
+        if (i % 3 === 0) { parts.push("<!-- {comment} -->"); }
+        parts.push("<tr>");
+        parts.push(`<td>{{ FIRST_NAME${i} }}</td>`);
+        parts.push(`<td>{{LAST_NAME${i}}}</td>`);
+        parts.push(`<td>{{  CITY${i}  }}</td>`);
+        vars.set(`FIRST_NAME${i}`, firstNames[i % 8]);
+        vars.set(`LAST_NAME${i}`, lastNames[i % 8]);
+        vars.set(`CITY${i}`, cities[i % 6]);
+        parts.push(`<td>{balance: ${i % 100}}</td>`);
+        parts.push("</tr>\n");
+    }
+    parts.push("</table></body></html>");
+    return { text: parts.join(""), vars };
+}
+function templateRegex(): Regex { try { return regex("\\{\\{(.*?)\\}\\}", ""); } catch (e) { assert(false); } }
+
+export class TemplateRegex {
+    count: i64;
+    template: Template = { text: "", vars: new Map<string, string>() };
+    regex: Regex;
+    rendered: string = "";
+    result: u64 = 0u;
+    constructor(c: Config) { this.count = c.integer("count"); this.regex = templateRegex(); }
+    prepare(): void { this.template = template(this.count); }
+    run(iteration: i64): void {
+        const vars = this.template.vars;
+        const replace = (all: string, key: string): string => vars.get(key.trim()) ?? "";
+        this.rendered = this.regex.replaceWith2(this.template.text, replace, true);
+        this.result = add32(this.result, u64(this.rendered.byteLength));
+    }
+    checksum(): u64 { return add32(this.result, checksumString(this.rendered)); }
+}
+
+function isBlank(byte: u64): bool { return byte === 32u || (byte >= 9u && byte <= 13u); }
+function render(template: Template): string {
+    const text = utf8(template.text);
+    const length = text.length;
+    let rendered: bytes = Vec.withCapacity<u8>(length * 3 / 2);
+    let i: i64 = 0;
+    while (i < length) {
+        if (i + 1 < length && text[i] === 123u && text[i + 1] === 123u) {
+            let j = i + 2;
+            while (j + 1 < length && !(text[j] === 125u && text[j + 1] === 125u)) { j += 1; }
+            if (j + 1 < length) {
+                let start = i + 2;
+                let end = j;
+                while (start < end && isBlank(text[start])) { start += 1; }
+                while (end > start && isBlank(text[end - 1])) { end -= 1; }
+                const value = template.vars.getBytes(text, start, end);
+                if (value !== undefined) { rendered += utf8(value); }
+                i = j + 2;
+                continue;
+            }
+        }
+        rendered.push(text[i]);
+        i += 1;
+    }
+    return string(rendered);
+}
+
+export class TemplateParse {
+    count: i64;
+    template: Template = { text: "", vars: new Map<string, string>() };
+    rendered: string = "";
+    result: u64 = 0u;
+    constructor(c: Config) { this.count = c.integer("count"); }
+    prepare(): void { this.template = template(this.count); }
+    run(iteration: i64): void {
+        this.rendered = render(this.template);
+        this.result = add32(this.result, u64(this.rendered.byteLength));
+    }
+    checksum(): u64 { return add32(this.result, checksumString(this.rendered)); }
+}

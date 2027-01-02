@@ -1,0 +1,57 @@
+import {Config, Random, add32, checksumFloat, checksumString} from "./bench.vok";
+import {reader} from "vok/csv";
+import * as Text from "vok/text";
+
+type Point = { x: f64; y: f64; z: f64; };
+
+function generate(rows: i64, random: Random): string {
+    let out: bytes = b"";
+    for (const i of range(0, rows)) {
+        const letter = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i % 26];
+        const x = random.nextFloat(1.0);
+        const z = random.nextFloat(1.0);
+        const y = random.nextFloat(1.0);
+        const flag = i % 2 === 0 ? "true" : "false";
+        out += utf8(`"point ${letter}\\n, ""${i % 100}""",`);
+        out += utf8(`${Text.fixed(x, 10)},,${Text.fixed(z, 10)},`);
+        out += utf8(`"[${flag}\\n, ${i % 100}]",${Text.fixed(y, 10)}\n`);
+    }
+    return string(out);
+}
+function parsePoints(data: string): Vec<Point> {
+    let points: Vec<Point> = [];
+    let records = reader(utf8(data));
+    while (records.next()) {
+        const x = records.number(1)!;
+        const z = records.number(3)!;
+        const y = records.number(5)!;
+        points.push({ x, y, z });
+    }
+    return points;
+}
+
+export class CsvParse {
+    rows: i64;
+    random: Random;
+    data: string = "";
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.rows = c.integer("rows"); this.random = random; }
+    prepare(): void { this.data = generate(this.rows, this.random); }
+    run(iteration: i64): void {
+        const points = parsePoints(this.data);
+        if (points.length === 0) { return; }
+        let x = 0.0;
+        let y = 0.0;
+        let z = 0.0;
+        for (const p of points) {
+            x += p.x;
+            y += p.y;
+            z += p.z;
+        }
+        const n = f64(points.length);
+        this.result = add32(this.result, checksumFloat(x / n));
+        this.result = add32(this.result, checksumFloat(y / n));
+        this.result = add32(this.result, checksumFloat(z / n));
+    }
+    checksum(): u64 { return add32(this.result, checksumString(this.data)); }
+}

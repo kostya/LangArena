@@ -1,0 +1,5 @@
+#!/bin/sh
+rm -f ./target/benchmark
+mkdir -p target
+vok build --release src/main.vok -o target/benchmark
+../xtime.rb ./target/benchmark ../run.js "$@"

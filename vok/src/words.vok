@@ -1,0 +1,32 @@
+import {Config, Random, add32, checksumString} from "./bench.vok";
+
+export class Words {
+    words: i64;
+    wordLen: i64;
+    random: Random;
+    text: string = "";
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) {
+        this.words = c.integer("words");
+        this.wordLen = c.integer("word_len");
+        this.random = random;
+    }
+    prepare(): void {
+        let text: bytes = b"";
+        for (const i of range(0, this.words)) {
+            const length = this.random.nextInt(this.wordLen) + this.random.nextInt(3) + 3;
+            for (const j of range(0, length)) { text.push(97u + u64(this.random.nextInt(26))); }
+            if (i < this.words - 1) { text.push(32u); }
+        }
+        this.text = string(text);
+    }
+    run(iteration: i64): void {
+        let frequencies = new Map<string, i64>();
+        for (const word of this.text.split(" ")) { frequencies.merge(word, 1, (a, b) => a + b); }
+        let maxWord = "";
+        let maxCount: i64 = 0;
+        for (const [word, count] of frequencies) { if (count > maxCount) { maxWord = word; maxCount = count; } }
+        this.result = add32(this.result, u64(maxCount) + checksumString(maxWord) + u64(frequencies.size()));
+    }
+    checksum(): u64 { return this.result; }
+}

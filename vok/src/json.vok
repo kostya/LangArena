@@ -1,0 +1,106 @@
+import {Config, Random, add32, checksumFloat} from "./bench.vok";
+import {parseDocument} from "vok/json";
+import * as Text from "vok/text";
+
+type Coordinate = { x: f64; y: f64; z: f64; name: string; opts: Map<string, Tuple2<i64, bool>>; };
+type Document = { coordinates: Vec<Coordinate>; info: string; };
+
+function round8(value: f64): f64 { return Math.round(value * 100000000.0) / 100000000.0; }
+function generateDocument(n: i64, random: Random): Document {
+    let coordinates: Vec<Coordinate> = [];
+    for (const i of range(0, n)) {
+        const x = round8(random.nextFloat(1.0));
+        const y = round8(random.nextFloat(1.0));
+        const z = round8(random.nextFloat(1.0));
+        const name = `${Text.fixed(random.nextFloat(1.0), 7)} ${random.nextInt(10000)}`;
+        let opts = new Map<string, Tuple2<i64, bool>>();
+        opts.set("1", { first: 1, second: true });
+        coordinates.push({ x, y, z, name, opts });
+    }
+    return { coordinates, info: "some info" };
+}
+
+export class JsonGenerate {
+    n: i64;
+    random: Random;
+    document: Document = { coordinates: [], info: "" };
+    text: string = "";
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.n = c.integer("coords"); this.random = random; }
+    prepare(): void { this.document = generateDocument(this.n, this.random); }
+    run(iteration: i64): void {
+        this.text = JSON.stringify(this.document);
+        if (this.text.startsWith("{\"coordinates\":")) { this.result += 1u; }
+    }
+    checksum(): u64 { return this.result; }
+}
+
+type Point = { x: f64; y: f64; z: f64; };
+function Point.checksum(self: Point): u64 {
+    return add32(add32(checksumFloat(self.x), checksumFloat(self.y)), checksumFloat(self.z));
+}
+
+function averageDom(text: string): Point throws string {
+    const document = parseDocument(text);
+    const coordinates = document.get(0, "coordinates")!;
+    if (document.kind(coordinates) !== "array") { throw "coordinates is not an array"; }
+    let x = 0.0;
+    let y = 0.0;
+    let z = 0.0;
+    for (let at = document.first(coordinates); at > 0; at = document.next(at)) {
+        x += document.number(document.get(at, "x")!) ?? 0.0;
+        y += document.number(document.get(at, "y")!) ?? 0.0;
+        z += document.number(document.get(at, "z")!) ?? 0.0;
+    }
+    const n = f64(document.count(coordinates));
+    return { x: x / n, y: y / n, z: z / n };
+}
+
+type Points = { coordinates: Vec<Point>; };
+function averageMapping(text: string): Point throws string {
+    const document: Points = JSON.parse(text);
+    let x = 0.0;
+    let y = 0.0;
+    let z = 0.0;
+    for (const c of document.coordinates) {
+        x += c.x;
+        y += c.y;
+        z += c.z;
+    }
+    const n = f64(document.coordinates.length);
+    return { x: x / n, y: y / n, z: z / n };
+}
+
+export class JsonParseDom {
+    n: i64;
+    random: Random;
+    text: string = "";
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.n = c.integer("coords"); this.random = random; }
+    prepare(): void { this.text = JSON.stringify(generateDocument(this.n, this.random)); }
+    run(iteration: i64): void {
+        try {
+            this.result = add32(this.result, averageDom(this.text).checksum());
+        } catch (e) {
+            console.error("bad JSON");
+        }
+    }
+    checksum(): u64 { return this.result; }
+}
+
+export class JsonParseMapping {
+    n: i64;
+    random: Random;
+    text: string = "";
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.n = c.integer("coords"); this.random = random; }
+    prepare(): void { this.text = JSON.stringify(generateDocument(this.n, this.random)); }
+    run(iteration: i64): void {
+        try {
+            this.result = add32(this.result, averageMapping(this.text).checksum());
+        } catch (e) {
+            console.error("bad JSON");
+        }
+    }
+    checksum(): u64 { return this.result; }
+}

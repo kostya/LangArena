@@ -1,0 +1,3 @@
+#!/bin/sh
+mkdir -p target
+vok build src/main.vok -o target/test && ./target/test ../test.js "$@"

@@ -1,0 +1,153 @@
+import {CREATE, TRUNCATE, WRITE} from "vok/system";
+import {Json, parse} from "vok/json";
+import * as Task from "vok/task";
+import * as Text from "vok/text";
+import {Benchmark, Config, Random} from "./bench.vok";
+import {Base64Decode, Base64Encode} from "./base64.vok";
+import {BinarytreesArena, BinarytreesObj} from "./binarytrees.vok";
+import {BrainfuckArray} from "./brainfuck_array.vok";
+import {BrainfuckRecursion} from "./brainfuck_recursion.vok";
+import {CacheSimulation} from "./cache_simulation.vok";
+import {CalculatorAst, CalculatorInterpreter} from "./calculator.vok";
+import {Fannkuchredux, Mandelbrot, Nbody, Spectralnorm} from "./clbg.vok";
+import {
+    ArithDecode, ArithEncode, BwtDecode, BwtEncode, HuffDecode, HuffEncode, LzwDecode, LzwEncode
+} from "./compress.vok";
+import {CsvParse} from "./csv.vok";
+import {Jaro, NGram} from "./distance.vok";
+import {GameOfLife} from "./game_of_life.vok";
+import {GraphAStar, GraphBfs, GraphDfs} from "./graph.vok";
+import {HashCrc32, HashSha256} from "./hash.vok";
+import {JsonGenerate, JsonParseDom, JsonParseMapping} from "./json.vok";
+import {LogParser} from "./log_parser.vok";
+import {Matmul} from "./matmul.vok";
+import {MazeAStar, MazeBfs, MazeGenerator} from "./maze.vok";
+import {NeuralNet} from "./neural_net.vok";
+import {Sieve} from "./sieve.vok";
+import {SortMerge, SortQuick, SortSelf} from "./sort.vok";
+import {TemplateParse, TemplateRegex} from "./template.vok";
+import {TextRaytracer} from "./text_raytracer.vok";
+import {Words} from "./words.vok";
+
+type Entry = { bench: Benchmark; warmup?: () => void; };
+function entry(bench: Benchmark): Option<Entry> { return { bench }; }
+
+function create(name: string, c: Config, random: Random): Option<Entry> {
+    switch (name) {
+        case "Binarytrees::Obj": { return entry(new BinarytreesObj(c)); }
+        case "Binarytrees::Arena": { return entry(new BinarytreesArena(c)); }
+        case "Brainfuck::Array": { const b = new BrainfuckArray(c); return { bench: b, warmup: () => b.warmup() }; }
+        case "Brainfuck::Recursion": {
+            const b = new BrainfuckRecursion(c);
+            return { bench: b, warmup: () => b.warmup() };
+        }
+        case "CLBG::Fannkuchredux": { return entry(new Fannkuchredux(c)); }
+        case "CLBG::Mandelbrot": { return entry(new Mandelbrot(c)); }
+        case "CLBG::Nbody": { return entry(new Nbody()); }
+        case "CLBG::Spectralnorm": { return entry(new Spectralnorm(c)); }
+        case "Matmul::Single": { return entry(new Matmul(c, 1)); }
+        case "Matmul::T4": { return entry(new Matmul(c, 4)); }
+        case "Matmul::T8": { return entry(new Matmul(c, 8)); }
+        case "Matmul::T16": { return entry(new Matmul(c, 16)); }
+        case "Base64::Encode": { return entry(new Base64Encode(c)); }
+        case "Base64::Decode": { return entry(new Base64Decode(c)); }
+        case "Json::Generate": { return entry(new JsonGenerate(c, random)); }
+        case "Json::ParseDom": { return entry(new JsonParseDom(c, random)); }
+        case "Json::ParseMapping": { return entry(new JsonParseMapping(c, random)); }
+        case "CSV::Parse": { return entry(new CsvParse(c, random)); }
+        case "Etc::Sieve": { return entry(new Sieve(c)); }
+        case "Etc::TextRaytracer": { return entry(new TextRaytracer(c)); }
+        case "Etc::NeuralNet": { return entry(new NeuralNet(random)); }
+        case "Etc::CacheSimulation": { return entry(new CacheSimulation(c, random)); }
+        case "Etc::GameOfLife": { return entry(new GameOfLife(c, random)); }
+        case "Etc::Words": { return entry(new Words(c, random)); }
+        case "Etc::LogParser": { return entry(new LogParser(c)); }
+        case "Template::Regex": { return entry(new TemplateRegex(c)); }
+        case "Template::Parse": { return entry(new TemplateParse(c)); }
+        case "Sort::Quick": { return entry(new SortQuick(c, random)); }
+        case "Sort::Merge": { return entry(new SortMerge(c, random)); }
+        case "Sort::Self": { return entry(new SortSelf(c, random)); }
+        case "Graph::BFS": { return entry(new GraphBfs(c, random)); }
+        case "Graph::DFS": { return entry(new GraphDfs(c, random)); }
+        case "Graph::AStar": { return entry(new GraphAStar(c, random)); }
+        case "Hash::SHA256": { return entry(new HashSha256(c, random)); }
+        case "Hash::CRC32": { return entry(new HashCrc32(c, random)); }
+        case "Calculator::Ast": { return entry(new CalculatorAst(c, random)); }
+        case "Calculator::Interpreter": { return entry(new CalculatorInterpreter(c, random)); }
+        case "Maze::Generator": { return entry(new MazeGenerator(c, random)); }
+        case "Maze::BFS": { return entry(new MazeBfs(c, random)); }
+        case "Maze::AStar": { return entry(new MazeAStar(c, random)); }
+        case "Compress::BWTEncode": { return entry(new BwtEncode(c)); }
+        case "Compress::BWTDecode": { return entry(new BwtDecode(c)); }
+        case "Compress::HuffEncode": { return entry(new HuffEncode(c)); }
+        case "Compress::HuffDecode": { return entry(new HuffDecode(c)); }
+        case "Compress::ArithEncode": { return entry(new ArithEncode(c)); }
+        case "Compress::ArithDecode": { return entry(new ArithDecode(c)); }
+        case "Compress::LZWEncode": { return entry(new LzwEncode(c)); }
+        case "Compress::LZWDecode": { return entry(new LzwDecode(c)); }
+        case "Distance::Jaro": { return entry(new Jaro(c, random)); }
+        case "Distance::NGram": { return entry(new NGram(c, random)); }
+        default: { return undefined; }
+    }
+}
+
+function loadConfig(path: string): Vec<Config> throws string {
+    let text = "";
+    try { text = string(sys.readFile(path)); } catch { throw `cannot read ${path}`; }
+    const config = parse(text).valueOr({ kind: "null" });
+    if (config.kind !== "array") { throw `${path} is not a JSON array`; }
+    return config.items.map((entry): Config => { return { entry }; });
+}
+
+function runBenchmarks(configs: Vec<Config>, filter: string): i64 {
+    const random = new Random();
+    let total = 0.0;
+    let ok: i64 = 0;
+    let fails: i64 = 0;
+    for (const c of configs) {
+        const name = c.text("name");
+        if (!name.asciiLowerCase().includes(filter.asciiLowerCase())) { continue; }
+        random.reset();
+        const created = create(name, c, random);
+        if (created === undefined) {
+            console.log(`Warning: Benchmark '${name}' defined in config but not found in code`);
+            continue;
+        }
+        const bench = created.bench;
+        const warmup = created.warmup;
+        random.reset();
+        bench.prepare();
+        for (const i of range(0, c.warmupIterations())) {
+            if (warmup !== undefined) { warmup(); } else { bench.run(i); }
+        }
+        random.reset();
+        const start = Task.nanos();
+        for (const i of range(0, c.iterations())) { bench.run(i); }
+        const seconds = f64(Task.nanos() - start) / 1000000000.0;
+        const actual = bench.checksum();
+        const expected = u64(c.integer("checksum"));
+        let status = "OK";
+        if (actual === expected) { ok += 1; }
+        else { status = `ERR[actual=${actual}, expected=${expected}]`; fails += 1; }
+        console.log(`${name}: ${status} in ${Text.fixed(seconds, 3)}s`);
+        total += seconds;
+    }
+    console.log(`Summary: ${Text.fixed(total, 4)}s, ${ok + fails}, ${ok}, ${fails}`);
+    return fails;
+}
+
+function main(): i64 {
+    const args = sys.arguments();
+    const path = args.length > 0 ? args[0] : "../run.js";
+    const filter = args.length > 1 ? args[1] : "";
+    console.log(`start: ${sys.time()}`);
+    try {
+        const fails = runBenchmarks(loadConfig(path), filter);
+        using marker = sys.open("/tmp/recompile_marker", WRITE | CREATE | TRUNCATE);
+        marker.write(b"RECOMPILE_MARKER_0");
+        return fails > 0 ? 1 : 0;
+    } catch (e) {
+        console.error("langarena failed");
+        return 1;
+    }
+}

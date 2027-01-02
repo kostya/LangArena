@@ -1,0 +1,209 @@
+import {Config, Random, add32, checksumString} from "./bench.vok";
+
+type Binary = { op: u8; left: Node; right: Node; };
+type Assignment = { name: string; value: Node; };
+type Node =
+    | { kind: "number"; value: i64; }
+    | { kind: "variable"; name: string; }
+    | { kind: "binary"; binary: Binary; }
+    | { kind: "assignment"; assign: Assignment; };
+
+const PLUS = 43u;
+const MINUS = 45u;
+const STAR = 42u;
+const SLASH = 47u;
+const PERCENT = 37u;
+const EQUALS = 61u;
+const OPEN = 40u;
+const CLOSE = 41u;
+const END = 0u;
+
+function generateProgram(n: i64, random: Random): string {
+    let lines = ["v0 = 1\n"];
+    for (const i of range(0, 10)) { lines.push(`v${i + 1} = v${i} + ${i + 1}\n`); }
+    for (const i of range(0, n)) {
+        const v = i + 10;
+        lines.push(`v${v} = v${v - 1} + `);
+        switch (random.nextInt(10)) {
+            case 0: {
+                lines.push(`(v${v - 1} / 3) * 4 - ${i} / (3 + (18 - v${v - 2})) % v${v - 3}`);
+                lines.push(` + 2 * ((9 - v${v - 6}) * (v${v - 5} + 7))`);
+                break;
+            }
+            case 1: { lines.push(`v${v - 1} + (v${v - 2} + v${v - 3}) * v${v - 4} - (v${v - 5} / v${v - 6})`); break; }
+            case 2: { lines.push(`(3789 - (((v${v - 7})))) + 1`); break; }
+            case 3: { lines.push(`4/2 * (1-3) + v${v - 9}/v${v - 5}`); break; }
+            case 4: { lines.push(`1+2+3+4+5+6+v${v - 1}`); break; }
+            case 5: { lines.push(`(99999 / v${v - 3})`); break; }
+            case 6: { lines.push(`0 + 0 - v${v - 8}`); break; }
+            case 7: { lines.push(`((((((((((v${v - 6})))))))))) * 2`); break; }
+            case 8: { lines.push(`${i} * (v${v - 1}%6)%7`); break; }
+            default: { lines.push(`(1)/(0-v${v - 5}) + (v${v - 7})`); break; }
+        }
+        lines.push("\n");
+    }
+    return lines.join("");
+}
+
+function isDigit(c: u64): bool { return c >= 48u && c <= 57u; }
+function isLetter(c: u64): bool { return (c >= 97u && c <= 122u) || (c >= 65u && c <= 90u); }
+function isSpace(c: u64): bool { return c === 32u || c === 9u || c === 10u || c === 13u; }
+
+type Parser = { input: bytes; pos: i64; current: u64; };
+function parser(text: string): Parser {
+    const input = utf8(text);
+    return { input, pos: 0, current: input.length > 0 ? input[0] : END };
+}
+function Parser.advance(self: mut Parser): void {
+    self.pos += 1;
+    self.current = self.pos < self.input.length ? self.input[self.pos] : END;
+}
+function Parser.skipSpace(self: mut Parser): void { while (isSpace(self.current)) { self.advance(); } }
+function Parser.parse(self: mut Parser): Vec<Node> {
+    let expressions: Vec<Node> = [];
+    self.skipSpace();
+    while (self.current !== END) {
+        expressions.push(self.expression());
+        self.skipSpace();
+    }
+    return expressions;
+}
+function Parser.expression(self: mut Parser): Node {
+    let node = self.term();
+    self.skipSpace();
+    while (self.current === PLUS || self.current === MINUS) {
+        const op = self.current;
+        self.advance();
+        const right = self.term();
+        node = { kind: "binary", binary: { op, left: node, right } };
+        self.skipSpace();
+    }
+    return node;
+}
+function Parser.term(self: mut Parser): Node {
+    let node = self.factor();
+    self.skipSpace();
+    while (self.current === STAR || self.current === SLASH || self.current === PERCENT) {
+        const op = self.current;
+        self.advance();
+        const right = self.factor();
+        node = { kind: "binary", binary: { op, left: node, right } };
+        self.skipSpace();
+    }
+    return node;
+}
+function Parser.factor(self: mut Parser): Node {
+    self.skipSpace();
+    if (isDigit(self.current)) { return self.number(); }
+    if (isLetter(self.current)) { return self.variable(); }
+    if (self.current === OPEN) {
+        self.advance();
+        const node = self.expression();
+        self.skipSpace();
+        if (self.current === CLOSE) { self.advance(); }
+        return node;
+    }
+    self.advance();
+    return { kind: "number", value: 0 };
+}
+function Parser.number(self: mut Parser): Node {
+    let value: i64 = 0;
+    while (isDigit(self.current)) {
+        value = value * 10 + i64(self.current - 48u);
+        self.advance();
+    }
+    return { kind: "number", value };
+}
+function Parser.variable(self: mut Parser): Node {
+    const start = self.pos;
+    while (isLetter(self.current) || isDigit(self.current)) { self.advance(); }
+    const name = string(self.input.slice(start, self.pos));
+    self.skipSpace();
+    if (self.current === EQUALS) {
+        self.advance();
+        const value = self.expression();
+        return { kind: "assignment", assign: { name, value } };
+    }
+    return { kind: "variable", name };
+}
+function parseProgram(text: string): Vec<Node> {
+    let p = parser(text);
+    return p.parse();
+}
+
+export class CalculatorAst {
+    n: i64;
+    random: Random;
+    text: string = "";
+    expressions: Vec<Node> = [];
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.n = c.integer("operations"); this.random = random; }
+    prepare(): void { this.text = generateProgram(this.n, this.random); }
+    run(iteration: i64): void {
+        this.expressions = parseProgram(this.text);
+        this.result = add32(this.result, u64(this.expressions.length));
+        if (this.expressions.length > 0) {
+            const last = this.expressions[this.expressions.length - 1];
+            if (last.kind === "assignment") { this.result = add32(this.result, checksumString(last.assign.name)); }
+        }
+    }
+    checksum(): u64 { return this.result; }
+}
+
+function simpleDiv(a: i64, b: i64): i64 {
+    if (b === 0) { return 0; }
+    if (b === -1) { return (0).wrappingSub(a); }
+    return a / b;
+}
+function simpleMod(a: i64, b: i64): i64 {
+    if (b === 0) { return 0; }
+    return a.wrappingSub(simpleDiv(a, b).wrappingMul(b));
+}
+
+function apply(op: u64, left: i64, right: i64): i64 {
+    switch (op) {
+        case PLUS: { return left.wrappingAdd(right); }
+        case MINUS: { return left.wrappingSub(right); }
+        case STAR: { return left.wrappingMul(right); }
+        case SLASH: { return simpleDiv(left, right); }
+        default: { return simpleMod(left, right); }
+    }
+}
+
+type Interpreter = { variables: Map<string, i64>; };
+function Interpreter.evaluate(self: mut Interpreter, node: Node): i64 {
+    switch (node.kind) {
+        case "number": { return node.value; }
+        case "variable": { return self.variables.get(node.name) ?? 0; }
+        case "binary": {
+            const left = self.evaluate(node.binary.left);
+            const right = self.evaluate(node.binary.right);
+            return apply(node.binary.op, left, right);
+        }
+        case "assignment": {
+            const value = self.evaluate(node.assign.value);
+            self.variables.set(node.assign.name, value);
+            return value;
+        }
+    }
+}
+function Interpreter.run(self: mut Interpreter, expressions: Vec<Node>): i64 {
+    let result: i64 = 0;
+    for (const expression of expressions) { result = self.evaluate(expression); }
+    return result;
+}
+
+export class CalculatorInterpreter {
+    n: i64;
+    random: Random;
+    ast: Vec<Node> = [];
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.n = c.integer("operations"); this.random = random; }
+    prepare(): void { this.ast = parseProgram(generateProgram(this.n, this.random)); }
+    run(iteration: i64): void {
+        let interpreter: Interpreter = { variables: new Map<string, i64>() };
+        const result = interpreter.run(this.ast);
+        this.result = add32(this.result, u64(result & 4294967295));
+    }
+    checksum(): u64 { return this.result; }
+}

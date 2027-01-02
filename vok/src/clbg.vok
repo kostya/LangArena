@@ -1,0 +1,237 @@
+import {Config, add32, checksumBytes, checksumFloat} from "./bench.vok";
+
+type Flips = { checksum: i64; maxFlips: i64; };
+function fannkuch(n: i64): Flips {
+    let perm1: Vec<i32> = [];
+    for (const i of range(0, 32)) { perm1.push(i); }
+    let perm: Vec<i32> = new Array(32).fill(0);
+    let count: Vec<i32> = new Array(32).fill(0);
+    let maxFlips: i64 = 0;
+    let permCount: i64 = 0;
+    let checksum: i64 = 0;
+    let r = n;
+    while (true) {
+        while (r > 1) { count[r - 1] = r; r -= 1; }
+        for (const i of range(0, n)) { perm[i] = perm1[i]; }
+        let flips: i64 = 0;
+        let k = perm[0];
+        while (k !== 0) {
+            for (const i of range(0, (k + 1) >> 1)) {
+                const t = perm[i];
+                perm[i] = perm[k - i];
+                perm[k - i] = t;
+            }
+            flips += 1;
+            k = perm[0];
+        }
+        maxFlips = Math.max(maxFlips, flips);
+        if (permCount % 2 === 0) { checksum += flips; } else { checksum -= flips; }
+        while (true) {
+            if (r === n) { return { checksum, maxFlips }; }
+            const first = perm1[0];
+            for (const i of range(0, r)) { perm1[i] = perm1[i + 1]; }
+            perm1[r] = first;
+            count[r] -= 1;
+            if (count[r] > 0) { break; }
+            r += 1;
+        }
+        permCount += 1;
+    }
+}
+export class Fannkuchredux {
+    n: i64;
+    result: u64 = 0u;
+    constructor(c: Config) { this.n = c.integer("n"); }
+    prepare(): void {}
+    run(iteration: i64): void {
+        const flips = fannkuch(this.n);
+        this.result = add32(this.result, u64((flips.checksum * 100 + flips.maxFlips) & 4294967295));
+    }
+    checksum(): u64 { return this.result; }
+}
+
+const ITERATIONS: i64 = 50;
+const LIMIT = 2.0;
+function mandelbrot(output: mut bytes, w: i64, h: i64): void {
+    output += utf8(`P4\n${w} ${h}\n`);
+    let bitNum: i64 = 0;
+    let acc = 0u;
+    for (const y of range(0, h)) {
+        const ci = 2.0 * f64(y) / f64(h) - 1.0;
+        for (const x of range(0, w)) {
+            let zr = 0.0;
+            let zi = 0.0;
+            let tr = 0.0;
+            let ti = 0.0;
+            const cr = 2.0 * f64(x) / f64(w) - 1.5;
+            let i: i64 = 0;
+            while (i < ITERATIONS && tr + ti <= LIMIT * LIMIT) {
+                zi = 2.0 * zr * zi + ci;
+                zr = tr - ti + cr;
+                tr = zr * zr;
+                ti = zi * zi;
+                i += 1;
+            }
+            acc = (acc << 1u) & 255u;
+            if (tr + ti <= LIMIT * LIMIT) { acc = acc | 1u; }
+            bitNum += 1;
+            if (bitNum === 8) {
+                output.push(acc);
+                acc = 0u;
+                bitNum = 0;
+            } else if (x === w - 1) {
+                output.push((acc << u64(8 - w % 8)) & 255u);
+                acc = 0u;
+                bitNum = 0;
+            }
+        }
+    }
+}
+export class Mandelbrot {
+    w: i64;
+    h: i64;
+    output: bytes = b"";
+    constructor(c: Config) { this.w = c.integer("w"); this.h = c.integer("h"); }
+    prepare(): void {}
+    run(iteration: i64): void { mandelbrot(this.output, this.w, this.h); }
+    checksum(): u64 { return checksumBytes(this.output); }
+}
+
+const SOLAR_MASS = 39.47841760435743;
+const DAYS_PER_YEAR = 365.24;
+type Planet = { x: f64; y: f64; z: f64; vx: f64; vy: f64; vz: f64; mass: f64; };
+function planet(x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64, mass: f64): Planet {
+    return {
+        x, y, z, vx: vx * DAYS_PER_YEAR, vy: vy * DAYS_PER_YEAR, vz: vz * DAYS_PER_YEAR, mass: mass * SOLAR_MASS
+    };
+}
+function advance(bodies: mut Vec<Planet>, i: i64, dt: f64): void {
+    let b = bodies[i];
+    for (const j of range(i + 1, bodies.length)) {
+        let b2 = bodies[j];
+        const dx = b.x - b2.x;
+        const dy = b.y - b2.y;
+        const dz = b.z - b2.z;
+        const distance = sqrt(dx * dx + dy * dy + dz * dz);
+        const mag = dt / (distance * distance * distance);
+        const bMass = b.mass * mag;
+        const b2Mass = b2.mass * mag;
+        b.vx -= dx * b2Mass;
+        b.vy -= dy * b2Mass;
+        b.vz -= dz * b2Mass;
+        b2.vx += dx * bMass;
+        b2.vy += dy * bMass;
+        b2.vz += dz * bMass;
+        bodies[j] = b2;
+    }
+    b.x += dt * b.vx;
+    b.y += dt * b.vy;
+    b.z += dt * b.vz;
+    bodies[i] = b;
+}
+function simulate(bodies: mut Vec<Planet>, steps: i64): void {
+    for (const step of range(0, steps)) { for (const i of range(0, bodies.length)) { advance(bodies, i, 0.01); } }
+}
+function energy(bodies: Vec<Planet>): f64 {
+    let e = 0.0;
+    for (const i of range(0, bodies.length)) {
+        const b = bodies[i];
+        e += 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+        for (const j of range(i + 1, bodies.length)) {
+            const b2 = bodies[j];
+            const dx = b.x - b2.x;
+            const dy = b.y - b2.y;
+            const dz = b.z - b2.z;
+            e -= b.mass * b2.mass / sqrt(dx * dx + dy * dy + dz * dz);
+        }
+    }
+    return e;
+}
+function offsetMomentum(bodies: mut Vec<Planet>): void {
+    let px = 0.0;
+    let py = 0.0;
+    let pz = 0.0;
+    for (const b of bodies) {
+        px += b.vx * b.mass;
+        py += b.vy * b.mass;
+        pz += b.vz * b.mass;
+    }
+    bodies[0].vx = -px / SOLAR_MASS;
+    bodies[0].vy = -py / SOLAR_MASS;
+    bodies[0].vz = -pz / SOLAR_MASS;
+}
+function solarSystem(): Vec<Planet> {
+    return [
+        planet(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0),
+        planet(
+            4.84143144246472090e+00, -1.16032004402742839e+00, -1.03622044471123109e-01,
+            1.66007664274403694e-03, 7.69901118419740425e-03, -6.90460016972063023e-05, 9.54791938424326609e-04
+        ),
+        planet(
+            8.34336671824457987e+00, 4.12479856412430479e+00, -4.03523417114321381e-01,
+                -2.76742510726862411e-03, 4.99852801234917238e-03, 2.30417297573763929e-05, 2.85885980666130812e-04
+        ),
+        planet(
+            1.28943695621391310e+01, -1.51111514016986312e+01, -2.23307578892655734e-01,
+            2.96460137564761618e-03, 2.37847173959480950e-03, -2.96589568540237556e-05, 4.36624404335156298e-05
+        ),
+        planet(
+            1.53796971148509165e+01, -2.59193146099879641e+01, 1.79258772950371181e-01,
+            2.68067772490389322e-03, 1.62824170038242295e-03, -9.51592254519715870e-05, 5.15138902046611451e-05
+        )
+    ];
+}
+export class Nbody {
+    bodies: Vec<Planet>;
+    v1: f64 = 0.0;
+    constructor() { this.bodies = solarSystem(); }
+    prepare(): void { offsetMomentum(this.bodies); this.v1 = energy(this.bodies); }
+    run(iteration: i64): void { simulate(this.bodies, 1000); }
+    checksum(): u64 { return ((checksumFloat(this.v1) << 5u) & 4294967295u) & checksumFloat(energy(this.bodies)); }
+}
+
+function evalA(i: i64, j: i64): f64 {
+    const ij = f64(i + j);
+    return 1.0 / (ij * (ij + 1.0) / 2.0 + f64(i) + 1.0);
+}
+function evalATimesU(u: Vec<f64>): Vec<f64> {
+    let out = new Array(u.length).fill(0.0);
+    for (const i of range(0, u.length)) {
+        let sum = 0.0;
+        for (const j of range(0, u.length)) { sum += evalA(i, j) * u[j]; }
+        out[i] = sum;
+    }
+    return out;
+}
+function evalAtTimesU(u: Vec<f64>): Vec<f64> {
+    let out = new Array(u.length).fill(0.0);
+    for (const i of range(0, u.length)) {
+        let sum = 0.0;
+        for (const j of range(0, u.length)) { sum += evalA(j, i) * u[j]; }
+        out[i] = sum;
+    }
+    return out;
+}
+function evalAtATimesU(u: Vec<f64>): Vec<f64> { return evalAtTimesU(evalATimesU(u)); }
+export class Spectralnorm {
+    u: Vec<f64>;
+    v: Vec<f64>;
+    constructor(c: Config) {
+        this.u = new Array(c.integer("size")).fill(1.0);
+        this.v = new Array(c.integer("size")).fill(1.0);
+    }
+    prepare(): void {}
+    run(iteration: i64): void {
+        this.v = evalAtATimesU(this.u);
+        this.u = evalAtATimesU(this.v);
+    }
+    checksum(): u64 {
+        let vBv = 0.0;
+        let vv = 0.0;
+        for (const i of range(0, this.v.length)) {
+            vBv += this.u[i] * this.v[i];
+            vv += this.v[i] * this.v[i];
+        }
+        return checksumFloat(sqrt(vBv / vv));
+    }
+}

@@ -1,0 +1,30 @@
+import {Config, add32} from "./bench.vok";
+
+export class Sieve {
+    limit: i64;
+    result: u64 = 0u;
+    constructor(c: Config) { this.limit = c.integer("limit"); }
+    prepare(): void {}
+    run(iteration: i64): void {
+        const limit = this.limit;
+        let primes: bytes = new Array<u8>(limit + 1).fill(1);
+        primes[0] = 0u;
+        primes[1] = 0u;
+        const root = i64(sqrt(f64(limit)));
+        for (const p of range(2, root + 1)) {
+            if (primes[p] === 1u) {
+                let multiple = p * p;
+                while (multiple < primes.length) { primes[multiple] = 0u; multiple += p; }
+            }
+        }
+        let lastPrime: i64 = 2;
+        let count: i64 = 1;
+        let n: i64 = 3;
+        while (n < primes.length) {
+            if (primes[n] === 1u) { lastPrime = n; count += 1; }
+            n += 2;
+        }
+        this.result = add32(this.result, u64(lastPrime + count));
+    }
+    checksum(): u64 { return this.result; }
+}

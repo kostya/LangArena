@@ -1,0 +1,442 @@
+import {Config, add32} from "./bench.vok";
+
+function generateTestData(size: i64): bytes {
+    const pattern = b"ABRACADABRA";
+    let data: bytes = b"";
+    for (const i of range(0, size)) { data.push(pattern[i % pattern.length]); }
+    return data;
+}
+function decodeChecksum(result: u64, decoded: bytes, data: bytes): u64 {
+    return decoded === data ? add32(result, 100000u) : result;
+}
+
+type BwtResult = { transformed: bytes; originalIndex: i64; };
+type RankPair = { first: i32; second: i32; };
+function RankPair.before(self: RankPair, other: RankPair): bool {
+    if (self.first !== other.first) { return self.first < other.first; }
+    return self.second < other.second;
+}
+function bwtTransform(input: bytes): BwtResult {
+    const n = input.length;
+    if (n === 0) { return { transformed: b"", originalIndex: 0 }; }
+    let counts: Vec<i32> = new Array(256).fill(0);
+    for (const byte of input) { counts[i64(byte)] += 1; }
+    let positions: Vec<i32> = new Array(256).fill(0);
+    let total: i64 = 0;
+    for (const i of range(0, 256)) { positions[i] = total; total += counts[i]; }
+    let sa: Vec<i32> = new Array(n).fill(0);
+    let seen: Vec<i32> = new Array(256).fill(0);
+    for (const i of range(0, n)) {
+        const byte = i64(input[i]);
+        sa[positions[byte] + seen[byte]] = i;
+        seen[byte] += 1;
+    }
+    if (n > 1) {
+        let rank: Vec<i32> = new Array(n).fill(0);
+        let currentRank: i64 = 0;
+        let prev = input[sa[0]];
+        for (const index of sa) {
+            if (input[index] !== prev) { currentRank += 1; prev = input[index]; }
+            rank[index] = currentRank;
+        }
+        let k: i64 = 1;
+        while (k < n) {
+            let filling: Vec<RankPair> = [];
+            for (const i of range(0, n)) { filling.push({ first: rank[i], second: rank[(i + k) % n] }); }
+            const pairs = filling;
+            sa = sa.toSorted((a, b) => pairs[a].before(pairs[b]));
+            let newRank: Vec<i32> = new Array(n).fill(0);
+            for (const i of range(1, n)) {
+                const same = pairs[sa[i - 1]] === pairs[sa[i]];
+                newRank[sa[i]] = newRank[sa[i - 1]] + (same ? 0 : 1);
+            }
+            rank = newRank;
+            k *= 2;
+        }
+    }
+    let transformed: bytes = b"";
+    let originalIndex: i64 = 0;
+    for (const i of range(0, n)) {
+        if (sa[i] === 0) { transformed.push(input[n - 1]); originalIndex = i; }
+        else { transformed.push(input[sa[i] - 1]); }
+    }
+    return { transformed, originalIndex };
+}
+function bwtInverse(encoded: BwtResult): bytes {
+    const bwt = encoded.transformed;
+    const n = bwt.length;
+    let counts: Vec<i32> = new Array(256).fill(0);
+    for (const byte of bwt) { counts[i64(byte)] += 1; }
+    let positions: Vec<i32> = new Array(256).fill(0);
+    let total: i64 = 0;
+    for (const i of range(0, 256)) { positions[i] = total; total += counts[i]; }
+    let next: Vec<i32> = new Array(n).fill(0);
+    let seen: Vec<i32> = new Array(256).fill(0);
+    for (const i of range(0, n)) {
+        const byte = i64(bwt[i]);
+        next[positions[byte] + seen[byte]] = i;
+        seen[byte] += 1;
+    }
+    let result: bytes = new Array<u8>(n).fill(0);
+    let index = encoded.originalIndex;
+    for (const i of range(0, n)) { index = next[index]; result[i] = bwt[index]; }
+    return result;
+}
+export class BwtEncode {
+    size: i64;
+    data: bytes = b"";
+    encoded: BwtResult = { transformed: b"", originalIndex: 0 };
+    result: u64 = 0u;
+    constructor(c: Config) { this.size = c.integer("size"); }
+    prepare(): void { this.data = generateTestData(this.size); }
+    run(iteration: i64): void {
+        this.encoded = bwtTransform(this.data);
+        this.result = add32(this.result, u64(this.encoded.transformed.length));
+    }
+    checksum(): u64 { return this.result; }
+}
+export class BwtDecode {
+    size: i64;
+    data: bytes = b"";
+    encoded: BwtResult = { transformed: b"", originalIndex: 0 };
+    decoded: bytes = b"";
+    result: u64 = 0u;
+    constructor(c: Config) { this.size = c.integer("size"); }
+    prepare(): void { this.data = generateTestData(this.size); this.encoded = bwtTransform(this.data); }
+    run(iteration: i64): void {
+        this.decoded = bwtInverse(this.encoded);
+        this.result = add32(this.result, u64(this.decoded.length));
+    }
+    checksum(): u64 { return decodeChecksum(this.result, this.decoded, this.data); }
+}
+
+function countFrequencies(data: bytes): Vec<i64> {
+    let frequencies = new Array(256).fill(0);
+    for (const byte of data) { frequencies[i64(byte)] += 1; }
+    return frequencies;
+}
+
+type HuffmanNode = { frequency: i32; byte: u8; left?: HuffmanNode; right?: HuffmanNode; };
+type HuffmanCodes = { lengths: Vec<i64>; codes: Vec<i64>; };
+type HuffmanEncoded = { data: bytes; bitCount: i64; frequencies: Vec<i64>; };
+function huffmanParent(left: HuffmanNode, right: HuffmanNode): HuffmanNode {
+    return { frequency: left.frequency + right.frequency, byte: 0u, left, right };
+}
+function buildHuffmanTree(frequencies: Vec<i64>): HuffmanNode {
+    let leaves: Vec<HuffmanNode> = [];
+    for (const i of range(0, 256)) {
+        if (frequencies[i] > 0) { leaves.push({ frequency: frequencies[i], byte: u64(i) }); }
+    }
+    let queue = leaves.toSorted((a, b) => a.frequency < b.frequency);
+    if (queue.length === 1) {
+        return huffmanParent(queue[0], { frequency: 0, byte: 0u });
+    }
+    while (queue.length > 1) {
+        const pair = queue.splice(0, 2);
+        const node = huffmanParent(pair[0], pair[1]);
+        let low: i64 = 0;
+        let high = queue.length;
+        while (low < high) {
+            const mid = (low + high) / 2;
+            if (queue[mid].frequency < node.frequency) { low = mid + 1; } else { high = mid; }
+        }
+        queue.splice(low, 0, node);
+    }
+    return queue[0];
+}
+function HuffmanCodes.build(self: mut HuffmanCodes, node: HuffmanNode, code: i64, length: i64): void {
+    const left = node.left;
+    if (left === undefined) {
+        if (node.frequency > 0) {
+            self.lengths[i64(node.byte)] = length;
+            self.codes[i64(node.byte)] = code;
+        }
+        return;
+    }
+    self.build(left, code << 1, length + 1);
+    self.build(node.right!, (code << 1) | 1, length + 1);
+}
+function huffmanEncode(data: bytes): HuffmanEncoded {
+    const frequencies = countFrequencies(data);
+    if (data.length === 0) { return { data, bitCount: 0, frequencies }; }
+    let codes: HuffmanCodes = { lengths: new Array(256).fill(0), codes: new Array(256).fill(0) };
+    const root = buildHuffmanTree(frequencies);
+    codes.build(root, 0, 0);
+    let result: bytes = b"";
+    let current = 0u;
+    let bitPos: i64 = 0;
+    let bitCount: i64 = 0;
+    for (const byte of data) {
+        const code = codes.codes[i64(byte)];
+        const length = codes.lengths[i64(byte)];
+        bitCount += length;
+        for (const j of range(0, length)) {
+            if (((code >> (length - 1 - j)) & 1) !== 0) { current = current | (128u >> u64(bitPos)); }
+            bitPos += 1;
+            if (bitPos === 8) { result.push(current); current = 0u; bitPos = 0; }
+        }
+    }
+    if (bitPos > 0) { result.push(current); }
+    return { data: result, bitCount, frequencies };
+}
+function huffmanDecode(encoded: HuffmanEncoded): bytes {
+    if (encoded.bitCount === 0) { return b""; }
+    const root = buildHuffmanTree(encoded.frequencies);
+    let result: bytes = new Array(encoded.bitCount).fill(0u);
+    let size: i64 = 0;
+    let node = root;
+    let processed: i64 = 0;
+    for (const byte of encoded.data) {
+        for (const j of range(0, 8)) {
+            if (processed >= encoded.bitCount) { break; }
+            const bit = (byte >> u64(7 - j)) & 1u;
+            processed += 1;
+            node = (bit === 1u ? node.right : node.left)!;
+            if (node.left === undefined) {
+                result[size] = node.byte;
+                size += 1;
+                node = root;
+            }
+        }
+    }
+    result.length = size;
+    return result;
+}
+export class HuffEncode {
+    size: i64;
+    data: bytes = b"";
+    encoded: HuffmanEncoded = { data: b"", bitCount: 0, frequencies: [] };
+    result: u64 = 0u;
+    constructor(c: Config) { this.size = c.integer("size"); }
+    prepare(): void { this.data = generateTestData(this.size); }
+    run(iteration: i64): void {
+        this.encoded = huffmanEncode(this.data);
+        this.result = add32(this.result, u64(this.encoded.data.length));
+    }
+    checksum(): u64 { return this.result; }
+}
+export class HuffDecode {
+    size: i64;
+    data: bytes = b"";
+    encoded: HuffmanEncoded = { data: b"", bitCount: 0, frequencies: [] };
+    decoded: bytes = b"";
+    result: u64 = 0u;
+    constructor(c: Config) { this.size = c.integer("size"); }
+    prepare(): void { this.data = generateTestData(this.size); this.encoded = huffmanEncode(this.data); }
+    run(iteration: i64): void {
+        this.decoded = huffmanDecode(this.encoded);
+        this.result = add32(this.result, u64(this.decoded.length));
+    }
+    checksum(): u64 { return decodeChecksum(this.result, this.decoded, this.data); }
+}
+
+const TOP: i64 = 4294967295;
+const HALF: i64 = 2147483648;
+const QUARTER: i64 = 1073741824;
+type ArithEncoded = { data: bytes; frequencies: Vec<i64>; };
+type FrequencyTable = { total: i64; low: Vec<i64>; high: Vec<i64>; };
+function frequencyTable(frequencies: Vec<i64>): FrequencyTable {
+    let low = new Array(256).fill(0);
+    let high = new Array(256).fill(0);
+    let total: i64 = 0;
+    for (const i of range(0, 256)) { low[i] = total; total += frequencies[i]; high[i] = total; }
+    return { total, low, high };
+}
+type BitOutput = { data: bytes; buffer: u64; bitPos: i64; };
+function BitOutput.write(self: mut BitOutput, bit: u64): void {
+    self.buffer = ((self.buffer << 1u) | bit) & 255u;
+    self.bitPos += 1;
+    if (self.bitPos === 8) { self.data.push(self.buffer); self.buffer = 0u; self.bitPos = 0; }
+}
+function BitOutput.writeWithPending(self: mut BitOutput, bit: u64, pending: i64): void {
+    self.write(bit);
+    for (const i of range(0, pending)) { self.write(1u - bit); }
+}
+function BitOutput.flush(self: mut BitOutput): void {
+    if (self.bitPos > 0) { self.data.push((self.buffer << u64(8 - self.bitPos)) & 255u); }
+}
+type BitInput = { data: bytes; bytePos: i64; bitPos: i64; };
+function BitInput.read(self: mut BitInput): i64 {
+    if (self.bitPos === 8) { self.bytePos += 1; self.bitPos = 0; }
+    const byte = self.bytePos < self.data.length ? self.data[self.bytePos] : 0u;
+    const bit = (byte >> u64(7 - self.bitPos)) & 1u;
+    self.bitPos += 1;
+    return i64(bit);
+}
+function arithEncode(data: bytes): ArithEncoded {
+    const frequencies = countFrequencies(data);
+    const table = frequencyTable(frequencies);
+    let low: i64 = 0;
+    let high = TOP;
+    let pending: i64 = 0;
+    let output: BitOutput = { data: b"", buffer: 0u, bitPos: 0 };
+    for (const byte of data) {
+        const symbol = i64(byte);
+        const width = high - low + 1;
+        high = low + width * table.high[symbol] / table.total - 1;
+        low = low + width * table.low[symbol] / table.total;
+        while (true) {
+            if (high < HALF) {
+                output.writeWithPending(0u, pending);
+                pending = 0;
+            } else if (low >= HALF) {
+                output.writeWithPending(1u, pending);
+                pending = 0;
+                low -= HALF;
+                high -= HALF;
+            } else if (low >= QUARTER && high < 3 * QUARTER) {
+                pending += 1;
+                low -= QUARTER;
+                high -= QUARTER;
+            } else { break; }
+            low = low << 1;
+            high = ((high << 1) | 1) & TOP;
+        }
+    }
+    pending += 1;
+    output.writeWithPending(low < QUARTER ? 0u : 1u, pending);
+    output.flush();
+    return { data: output.data, frequencies };
+}
+function arithDecode(encoded: ArithEncoded): bytes {
+    const table = frequencyTable(encoded.frequencies);
+    let input: BitInput = { data: encoded.data, bytePos: 0, bitPos: 0 };
+    let value: i64 = 0;
+    for (const i of range(0, 32)) { value = (value << 1) | input.read(); }
+    let low: i64 = 0;
+    let high = TOP;
+    let result: bytes = new Array<u8>(table.total).fill(0);
+    for (const j of range(0, table.total)) {
+        const width = high - low + 1;
+        const scaled = ((value - low + 1) * table.total - 1) / width;
+        let symbol: i64 = 0;
+        let end: i64 = 255;
+        while (symbol < end) {
+            const mid = (symbol + end) / 2;
+            if (table.high[mid] <= scaled) { symbol = mid + 1; } else { end = mid; }
+        }
+        result[j] = u64(symbol);
+        high = low + width * table.high[symbol] / table.total - 1;
+        low = low + width * table.low[symbol] / table.total;
+        while (true) {
+            if (high < HALF) {
+            } else if (low >= HALF) {
+                value -= HALF;
+                low -= HALF;
+                high -= HALF;
+            } else if (low >= QUARTER && high < 3 * QUARTER) {
+                value -= QUARTER;
+                low -= QUARTER;
+                high -= QUARTER;
+            } else { break; }
+            low = low << 1;
+            high = (high << 1) | 1;
+            value = (value << 1) | input.read();
+        }
+    }
+    return result;
+}
+export class ArithEncode {
+    size: i64;
+    data: bytes = b"";
+    encoded: ArithEncoded = { data: b"", frequencies: [] };
+    result: u64 = 0u;
+    constructor(c: Config) { this.size = c.integer("size"); }
+    prepare(): void { this.data = generateTestData(this.size); }
+    run(iteration: i64): void {
+        this.encoded = arithEncode(this.data);
+        this.result = add32(this.result, u64(this.encoded.data.length));
+    }
+    checksum(): u64 { return this.result; }
+}
+export class ArithDecode {
+    size: i64;
+    data: bytes = b"";
+    encoded: ArithEncoded = { data: b"", frequencies: [] };
+    decoded: bytes = b"";
+    result: u64 = 0u;
+    constructor(c: Config) { this.size = c.integer("size"); }
+    prepare(): void { this.data = generateTestData(this.size); this.encoded = arithEncode(this.data); }
+    run(iteration: i64): void {
+        this.decoded = arithDecode(this.encoded);
+        this.result = add32(this.result, u64(this.decoded.length));
+    }
+    checksum(): u64 { return decodeChecksum(this.result, this.decoded, this.data); }
+}
+
+function oneByte(byte: u64): bytes { let out: bytes = b""; out.push(byte); return out; }
+function pushCode(out: mut bytes, code: i64): void {
+    out.push(u64((code >> 8) & 255));
+    out.push(u64(code & 255));
+}
+function lzwEncode(input: bytes): bytes {
+    if (input.length === 0) { return b""; }
+    let dict = new Map<bytes, i64>(); dict.reserve(4096);
+    for (const i of range(0, 256)) { dict.set(oneByte(u64(i)), i); }
+    let nextCode: i64 = 256;
+    let result: bytes = b"";
+    let current = oneByte(input[0]);
+    for (const i of range(1, input.length)) {
+        const byte = input[i];
+        current.push(byte);
+        if (!dict.has(current)) {
+            pushCode(result, dict.get(current.slice(0, current.length - 1))!);
+            dict.set(current, nextCode);
+            nextCode += 1;
+            current = oneByte(byte);
+        }
+    }
+    pushCode(result, dict.get(current)!);
+    return result;
+}
+function lzwDecode(encoded: bytes): bytes {
+    if (encoded.length === 0) { return b""; }
+    let dict: Vec<bytes> = [];
+    for (const i of range(0, 256)) { dict.push(oneByte(u64(i))); }
+    let oldCode = i64(encoded.readU16BE(0));
+    let result: bytes = b"";
+    result += dict[oldCode];
+    let pos: i64 = 2;
+    while (pos < encoded.length) {
+        const newCode = i64(encoded.readU16BE(pos));
+        pos += 2;
+        let entry = dict[oldCode];
+        if (newCode < dict.length) {
+            entry.push(dict[newCode][0]);
+            result += dict[newCode];
+        } else if (newCode === dict.length) {
+            entry.push(entry[0]);
+            result += entry;
+        } else { return b""; }
+        dict.push(entry);
+        oldCode = newCode;
+    }
+    return result;
+}
+export class LzwEncode {
+    size: i64;
+    data: bytes = b"";
+    encoded: bytes = b"";
+    result: u64 = 0u;
+    constructor(c: Config) { this.size = c.integer("size"); }
+    prepare(): void { this.data = generateTestData(this.size); }
+    run(iteration: i64): void {
+        this.encoded = lzwEncode(this.data);
+        this.result = add32(this.result, u64(this.encoded.length));
+    }
+    checksum(): u64 { return this.result; }
+}
+export class LzwDecode {
+    size: i64;
+    data: bytes = b"";
+    encoded: bytes = b"";
+    decoded: bytes = b"";
+    result: u64 = 0u;
+    constructor(c: Config) { this.size = c.integer("size"); }
+    prepare(): void { this.data = generateTestData(this.size); this.encoded = lzwEncode(this.data); }
+    run(iteration: i64): void {
+        this.decoded = lzwDecode(this.encoded);
+        this.result = add32(this.result, u64(this.decoded.length));
+    }
+    checksum(): u64 { return decodeChecksum(this.result, this.decoded, this.data); }
+}

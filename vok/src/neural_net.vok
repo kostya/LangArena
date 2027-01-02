@@ -1,0 +1,142 @@
+import {Random, checksumFloat} from "./bench.vok";
+
+const LEARNING_RATE = 1.0;
+const MOMENTUM = 0.3;
+const TRAIN_RATE = 0.3;
+
+class Synapse {
+    weight: f64;
+    prevWeight: f64;
+    source: Neuron;
+    dest: Neuron;
+
+    constructor(source: Neuron, dest: Neuron, random: Random) {
+        const weight = random.nextFloat(1.0) * 2.0 - 1.0;
+        this.weight = weight;
+        this.prevWeight = weight;
+        this.source = source;
+        this.dest = dest;
+    }
+}
+
+class Neuron {
+    threshold: f64;
+    prevThreshold: f64;
+    output: f64 = 0.0;
+    error: f64 = 0.0;
+    synapsesIn: Vec<Synapse> = [];
+    synapsesOut: Vec<Synapse> = [];
+
+    constructor(random: Random) {
+        const threshold = random.nextFloat(1.0) * 2.0 - 1.0;
+        this.threshold = threshold;
+        this.prevThreshold = threshold;
+    }
+    addIncoming(synapse: Synapse): void { this.synapsesIn.push(synapse); }
+    addOutgoing(synapse: Synapse): void { this.synapsesOut.push(synapse); }
+    derivative(): f64 { return this.output * (1.0 - this.output); }
+    calculateOutput(): void {
+        let activation = 0.0;
+        for (const synapse of this.synapsesIn) {
+            activation += synapse.weight * synapse.source.output;
+        }
+        activation -= this.threshold;
+        this.output = 1.0 / (1.0 + Math.exp(-activation));
+    }
+    updateWeights(rate: f64): void {
+        for (const synapse of this.synapsesIn) {
+            const weight = synapse.weight;
+            const change = rate * LEARNING_RATE * this.error * synapse.source.output;
+            synapse.weight = weight + (change + MOMENTUM * (weight - synapse.prevWeight));
+            synapse.prevWeight = weight;
+        }
+        const threshold = this.threshold;
+        const change = rate * LEARNING_RATE * this.error * -1.0;
+        this.threshold = threshold + (change + MOMENTUM * (threshold - this.prevThreshold));
+        this.prevThreshold = threshold;
+    }
+    outputTrain(rate: f64, target: f64): void {
+        this.error = (target - this.output) * this.derivative();
+        this.updateWeights(rate);
+    }
+    hiddenTrain(rate: f64): void {
+        let sum = 0.0;
+        for (const synapse of this.synapsesOut) {
+            sum += synapse.prevWeight * synapse.dest.error;
+        }
+        this.error = sum * this.derivative();
+        this.updateWeights(rate);
+    }
+}
+
+type NeuralNetwork = {
+    inputLayer: Vec<Neuron>;
+    hiddenLayer: Vec<Neuron>;
+    outputLayer: Vec<Neuron>;
+};
+function layer(size: i64, random: Random): Vec<Neuron> {
+    let neurons: Vec<Neuron> = [];
+    for (const i of range(0, size)) { neurons.push(new Neuron(random)); }
+    return neurons;
+}
+function connect(sources: Vec<Neuron>, dests: Vec<Neuron>, random: Random): void {
+    for (const source of sources) {
+        for (const dest of dests) {
+            const synapse = new Synapse(source, dest, random);
+            source.addOutgoing(synapse);
+            dest.addIncoming(synapse);
+        }
+    }
+}
+function neuralNetwork(inputs: i64, hidden: i64, outputs: i64, random: Random): NeuralNetwork {
+    const inputLayer = layer(inputs, random);
+    const hiddenLayer = layer(hidden, random);
+    const outputLayer = layer(outputs, random);
+    connect(inputLayer, hiddenLayer, random);
+    connect(hiddenLayer, outputLayer, random);
+    return { inputLayer, hiddenLayer, outputLayer };
+}
+function NeuralNetwork.feedForward(self: NeuralNetwork, inputs: Vec<f64>): void {
+    for (const i of range(0, self.inputLayer.length)) { self.inputLayer[i].output = inputs[i]; }
+    for (const neuron of self.hiddenLayer) { neuron.calculateOutput(); }
+    for (const neuron of self.outputLayer) { neuron.calculateOutput(); }
+}
+function NeuralNetwork.train(self: NeuralNetwork, inputs: Vec<f64>, targets: Vec<f64>): void {
+    self.feedForward(inputs);
+    for (const i of range(0, self.outputLayer.length)) {
+        self.outputLayer[i].outputTrain(TRAIN_RATE, targets[i]);
+    }
+    for (const neuron of self.hiddenLayer) { neuron.hiddenTrain(TRAIN_RATE); }
+}
+
+function NeuralNetwork.trainXor(self: NeuralNetwork, rounds: i64): void {
+    const input00 = [0.0, 0.0];
+    const input01 = [0.0, 1.0];
+    const input10 = [1.0, 0.0];
+    const input11 = [1.0, 1.0];
+    const target0 = [0.0];
+    const target1 = [1.0];
+    for (const i of range(0, rounds)) {
+        self.train(input00, target0);
+        self.train(input10, target1);
+        self.train(input01, target1);
+        self.train(input11, target0);
+    }
+}
+
+export class NeuralNet {
+    net: NeuralNetwork = { inputLayer: [], hiddenLayer: [], outputLayer: [] };
+    random: Random;
+    constructor(random: Random) { this.random = random; }
+    prepare(): void { this.net = neuralNetwork(2, 10, 1, this.random); }
+    run(iteration: i64): void { this.net.trainXor(1000); }
+    checksum(): u64 {
+        const net = this.net;
+        let sum = 0.0;
+        for (const inputs of [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]]) {
+            net.feedForward(inputs);
+            for (const n of net.outputLayer) { sum += n.output; }
+        }
+        return checksumFloat(sum);
+    }
+}

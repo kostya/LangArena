@@ -1,0 +1,78 @@
+import {Config, add32} from "./bench.vok";
+
+type Tape = { cells: bytes; pos: i64; };
+function tape(): Tape { return { cells: new Array<u8>(30000).fill(0), pos: 0 }; }
+function Tape.get(self: Tape): u64 { return self.cells[self.pos]; }
+function Tape.inc(self: mut Tape): void { self.cells[self.pos] = (self.cells[self.pos] + 1u) & 255u; }
+function Tape.dec(self: mut Tape): void { self.cells[self.pos] = (self.cells[self.pos] + 255u) & 255u; }
+function Tape.advance(self: mut Tape): void {
+    self.pos += 1;
+    if (self.pos >= self.cells.length) { self.cells.push(0u); }
+}
+function Tape.devance(self: mut Tape): void { if (self.pos > 0) { self.pos -= 1; } }
+
+const PLUS = 43u;
+const COMMA = 44u;
+const MINUS = 45u;
+const DOT = 46u;
+const LESS = 60u;
+const GREATER = 62u;
+const OPEN = 91u;
+const CLOSE = 93u;
+function isCommand(c: u64): bool {
+    return c === PLUS
+        || c === MINUS
+        || c === LESS
+        || c === GREATER
+        || c === OPEN
+        || c === CLOSE
+        || c === DOT
+        || c === COMMA;
+}
+
+type Program = { commands: bytes; jumps: Vec<i64>; };
+function program(text: string): Program {
+    let commands: bytes = b"";
+    for (const c of utf8(text)) { if (isCommand(c)) { commands.push(c); } }
+    let jumps = new Array(commands.length).fill(0);
+    let stack: Vec<i64> = [];
+    for (const i of range(0, commands.length)) {
+        if (commands[i] === OPEN) { stack.push(i); }
+        else if (commands[i] === CLOSE) {
+            const start = stack.pop() ?? 0;
+            jumps[start] = i;
+            jumps[i] = start;
+        }
+    }
+    return { commands, jumps };
+}
+function Program.run(self: Program): u64 {
+    let t = tape();
+    let result = 0u;
+    let pc: i64 = 0;
+    while (pc < self.commands.length) {
+        switch (self.commands[pc]) {
+            case PLUS: { t.inc(); break; }
+            case MINUS: { t.dec(); break; }
+            case GREATER: { t.advance(); break; }
+            case LESS: { t.devance(); break; }
+            case OPEN: { if (t.get() === 0u) { pc = self.jumps[pc]; } break; }
+            case CLOSE: { if (t.get() !== 0u) { pc = self.jumps[pc]; } break; }
+            case DOT: { result = add32(result << 2u, t.get()); break; }
+            default: { break; }
+        }
+        pc += 1;
+    }
+    return result;
+}
+
+export class BrainfuckArray {
+    text: string;
+    warmupText: string;
+    result: u64 = 0u;
+    constructor(c: Config) { this.text = c.text("program"); this.warmupText = c.text("warmup_program"); }
+    prepare(): void {}
+    warmup(): void { program(this.warmupText).run(); }
+    run(iteration: i64): void { this.result = add32(this.result, program(this.text).run()); }
+    checksum(): u64 { return this.result; }
+}
