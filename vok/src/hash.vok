@@ -1,0 +1,70 @@
+import {Config, Random, add32} from "./bench.vok";
+
+function randomBytes(size: i64, random: Random): bytes {
+    let data: bytes = b"";
+    for (const i of range(0, size)) { data.push(u64(random.nextInt(256))); }
+    return data;
+}
+
+function digest(data: bytes): bytes {
+    let hashes: [u32, u32, u32, u32, u32, u32, u32, u32] = [
+        1779033703u, 3144134277u, 1013904242u, 2773480762u, 1359893119u, 2600822924u, 528734635u, 1541459225u
+    ];
+    for (const i of range(0, data.length)) {
+        const k = i % 8;
+        let hash = hashes[k];
+        hash = add32((hash << 5u) + hash, data[i]);
+        hash = add32(hash, hash << 10u) ^ (hash >> 6u);
+        hashes[k] = hash;
+    }
+    let result: bytes = b"";
+    for (const hash of hashes) {
+        result.push(hash >> 24u);
+        result.push((hash >> 16u) & 255u);
+        result.push((hash >> 8u) & 255u);
+        result.push(hash & 255u);
+    }
+    return result;
+}
+function crc32(data: bytes): u64 {
+    let crc = 4294967295u;
+    for (const byte of data) {
+        crc = crc ^ byte;
+        for (const j of range(0, 8)) {
+            if ((crc & 1u) !== 0u) { crc = (crc >> 1u) ^ 3988292384u; } else { crc = crc >> 1u; }
+        }
+    }
+    return crc ^ 4294967295u;
+}
+
+export class HashSha256 {
+    size: i64;
+    random: Random;
+    data: bytes = b"";
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.size = c.integer("size"); this.random = random; }
+    prepare(): void { this.data = randomBytes(this.size, this.random); }
+    run(iteration: i64): void {
+        const byte = u64(this.random.nextInt(256));
+        const at = this.random.nextInt(this.size);
+        this.data[at] = byte;
+        this.result = add32(this.result, digest(this.data).readU32LE(0));
+    }
+    checksum(): u64 { return this.result; }
+}
+
+export class HashCrc32 {
+    size: i64;
+    random: Random;
+    data: bytes = b"";
+    result: u64 = 0u;
+    constructor(c: Config, random: Random) { this.size = c.integer("size"); this.random = random; }
+    prepare(): void { this.data = randomBytes(this.size, this.random); }
+    run(iteration: i64): void {
+        const byte = u64(this.random.nextInt(256));
+        const at = this.random.nextInt(this.size);
+        this.data[at] = byte;
+        this.result = add32(this.result, crc32(this.data));
+    }
+    checksum(): u64 { return this.result; }
+}

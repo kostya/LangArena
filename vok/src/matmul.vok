@@ -1,0 +1,75 @@
+import {Config, add32, checksumFloat} from "./bench.vok";
+import * as Task from "vok/task";
+
+type Matrix = Vec<Vec<f64>>;
+
+function matgen(n: i64): Matrix {
+    const tmp = 1.0 / f64(n * n);
+    let a: Matrix = [];
+    for (const i of range(0, n)) {
+        let row = new Array(n).fill(0.0);
+        for (const j of range(0, n)) { row[j] = tmp * f64(i - j) * f64(i + j); }
+        a.push(row);
+    }
+    return a;
+}
+function transpose(b: Matrix): Matrix {
+    const n = b.length;
+    let t: Matrix = [];
+    for (const j of range(0, n)) {
+        let row = new Array(n).fill(0.0);
+        for (const i of range(0, n)) { row[i] = b[i][j]; }
+        t.push(row);
+    }
+    return t;
+}
+function multiplyRows(a: Matrix, bT: Matrix, from: i64, to: i64): Matrix {
+    const n = a.length;
+    let c: Matrix = [];
+    for (const i of range(from, to)) {
+        const aRow = a[i];
+        let cRow = new Array(n).fill(0.0);
+        for (const j of range(0, n)) {
+            const bColumn = bT[j];
+            let s = 0.0;
+            for (const k of range(0, n)) { s += aRow[k] * bColumn[k]; }
+            cRow[j] = s;
+        }
+        c.push(cRow);
+    }
+    return c;
+}
+function multiplySequential(a: Matrix, b: Matrix): Matrix { return multiplyRows(a, transpose(b), 0, a.length); }
+function multiplyParallel(a: Matrix, b: Matrix, threads: i64): Matrix {
+    const n = a.length;
+    const bT = transpose(b);
+    const bands = Task.parallel(threads, (t): Matrix => {
+        return multiplyRows(a, bT, t * n / threads, (t + 1) * n / threads);
+    });
+    let c: Matrix = [];
+    for (const band of bands) { for (const row of band) { c.push(row); } }
+    return c;
+}
+
+export class Matmul {
+    n: i64;
+    threads: i64;
+    a: Matrix;
+    b: Matrix;
+    result: u64 = 0u;
+    constructor(c: Config, threads: i64) {
+        const n = c.integer("n");
+        this.n = n;
+        this.threads = threads;
+        this.a = matgen(n);
+        this.b = matgen(n);
+    }
+    prepare(): void {}
+    run(iteration: i64): void {
+        let c: Matrix = [];
+        if (this.threads === 1) { c = multiplySequential(this.a, this.b); }
+        else { c = multiplyParallel(this.a, this.b, this.threads); }
+        this.result = add32(this.result, checksumFloat(c[this.n / 2][this.n / 2]));
+    }
+    checksum(): u64 { return this.result; }
+}

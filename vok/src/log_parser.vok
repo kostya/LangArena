@@ -1,0 +1,68 @@
+import {Config, add32} from "./bench.vok";
+import {Regex, regex} from "vok/regex";
+import * as Text from "vok/text";
+
+type Pattern = { name: string; regex: Regex; };
+function pattern(name: string, source: string, flags: string): Pattern {
+    try { return { name, regex: regex(source, flags) }; } catch (e) { assert(false); }
+}
+function patterns(): Vec<Pattern> {
+    return [
+        pattern("errors", " [5][0-9]{2} | [4][0-9]{2} ", ""),
+        pattern("bots", "bot|crawler|scanner|spider|indexing|crawl|robot|spider", "i"),
+        pattern("suspicious", "etc/passwd|wp-admin|\\.\\./", "i"),
+        pattern("ips", "\\d+\\.\\d+\\.\\d+\\.35", ""),
+        pattern("api_calls", "/api/[^ \"]+", ""),
+        pattern("post_requests", "POST [^ ]* HTTP", ""),
+        pattern("auth_attempts", "/login|/signin", "i"),
+        pattern("methods", "get|post|put", "i"),
+        pattern("emails", "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}", ""),
+        pattern("passwords", "password=[^&\\s\"]+", ""),
+        pattern("tokens", "token=[^&\\s\"]+|api[_-]?key=[^&\\s\"]+", ""),
+        pattern("sessions", "session[_-]?id=[^&\\s\"]+", ""),
+        pattern("peak_hours", "\\[\\d+/\\w+/\\d+:1[3-7]:\\d+:\\d+ [+\\-]\\d+\\]", "")
+    ];
+}
+
+function generateLogLine(i: i64): string {
+    const methods = ["GET", "POST", "PUT", "DELETE"];
+    const paths = ["/index.html", "/api/users", "/admin", "/images/logo.png", "/etc/passwd", "/wp-admin/setup.php"];
+    const statuses: Vec<i64> = [200, 201, 301, 302, 400, 401, 403, 404, 500, 502, 503];
+    const agents = ["Mozilla/5.0", "Googlebot/2.1", "curl/7.68.0", "scanner/2.0"];
+    const users = ["john", "jane", "alex", "sarah", "mike", "anna", "david", "elena"];
+    const domains = ["example.com", "gmail.com", "yahoo.com", "hotmail.com", "company.org", "mail.ru"];
+    let line = `192.168.1.${i % 255 + 1} - - [${i % 31}/Oct/2023:${i % 60}:55:36 +0000] "${methods[i % 4]} `;
+    if (i % 3 === 0) {
+        line += `/login?email=${users[i % 8]}${i % 100}@${domains[i % 6]}&password=secret${i % 10000}`;
+    } else if (i % 5 === 0) {
+        line += "/api/data?token=";
+        for (const j of range(0, i % 3 + 1)) { line += "abcdef123456"; }
+    } else if (i % 7 === 0) {
+        line += `/user/profile?session_id=sess_${Text.radix(u64(i * 12345), 16)}`;
+    } else {
+        line += paths[i % 6];
+    }
+    line += ` HTTP/1.1" ${statuses[i % 11]} 2326 "http://${domains[i % 6]}" "${agents[i % 4]}"\n`;
+    return line;
+}
+
+export class LogParser {
+    linesCount: i64;
+    patterns: Vec<Pattern>;
+    log: string = "";
+    result: u64 = 0u;
+    constructor(c: Config) { this.linesCount = c.integer("lines_count"); this.patterns = patterns(); }
+    prepare(): void {
+        let lines: Vec<string> = [];
+        for (const i of range(0, this.linesCount)) { lines.push(generateLogLine(i)); }
+        this.log = lines.join("");
+    }
+    run(iteration: i64): void {
+        let matches = new Map<string, i64>();
+        for (const p of this.patterns) { matches.set(p.name, p.regex.count(this.log)); }
+        let total: i64 = 0;
+        for (const count of matches.values()) { total += count; }
+        this.result = add32(this.result, u64(total));
+    }
+    checksum(): u64 { return this.result; }
+}

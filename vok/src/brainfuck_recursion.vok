@@ -1,0 +1,71 @@
+import {Config, add32} from "./bench.vok";
+
+type Op =
+    | { kind: "dec"; }
+    | { kind: "inc"; }
+    | { kind: "prev"; }
+    | { kind: "next"; }
+    | { kind: "print"; }
+    | { kind: "loop"; body: Vec<Op>; };
+
+type Tape = { cells: bytes; pos: i64; };
+function Tape.get(self: Tape): u64 { return self.cells[self.pos]; }
+function Tape.inc(self: mut Tape): void { self.cells[self.pos] = (self.cells[self.pos] + 1u) & 255u; }
+function Tape.dec(self: mut Tape): void { self.cells[self.pos] = (self.cells[self.pos] + 255u) & 255u; }
+function Tape.prev(self: mut Tape): void { if (self.pos > 0) { self.pos -= 1; } }
+function Tape.next(self: mut Tape): void {
+    self.pos += 1;
+    if (self.pos >= self.cells.length) { self.cells.push(0u); }
+}
+
+type Parser = { source: bytes; pos: i64; };
+function Parser.parse(self: mut Parser): Vec<Op> {
+    let ops: Vec<Op> = [];
+    while (self.pos < self.source.length) {
+        const c = self.source[self.pos];
+        self.pos += 1;
+        switch (c) {
+            case 45u: { ops.push({ kind: "dec" }); break; }
+            case 43u: { ops.push({ kind: "inc" }); break; }
+            case 60u: { ops.push({ kind: "prev" }); break; }
+            case 62u: { ops.push({ kind: "next" }); break; }
+            case 46u: { ops.push({ kind: "print" }); break; }
+            case 91u: { ops.push({ kind: "loop", body: self.parse() }); break; }
+            case 93u: { return ops; }
+            default: { break; }
+        }
+    }
+    return ops;
+}
+
+function execute(ops: Vec<Op>, tape: mut Tape, result: mut u64): void {
+    for (const op of ops) {
+        switch (op.kind) {
+            case "dec": { tape.dec(); break; }
+            case "inc": { tape.inc(); break; }
+            case "prev": { tape.prev(); break; }
+            case "next": { tape.next(); break; }
+            case "print": { result = add32(result << 2u, tape.get()); break; }
+            case "loop": { while (tape.get() !== 0u) { execute(op.body, tape, result); } break; }
+        }
+    }
+}
+function runProgram(text: string): u64 {
+    let parser: Parser = { source: utf8(text), pos: 0 };
+    const ops = parser.parse();
+    let tape: Tape = { cells: new Array<u8>(1).fill(0), pos: 0 };
+    let result = 0u;
+    execute(ops, tape, result);
+    return result;
+}
+
+export class BrainfuckRecursion {
+    text: string;
+    warmupText: string;
+    result: u64 = 0u;
+    constructor(c: Config) { this.text = c.text("program"); this.warmupText = c.text("warmup_program"); }
+    prepare(): void {}
+    warmup(): void { runProgram(this.warmupText); }
+    run(iteration: i64): void { this.result = add32(this.result, runProgram(this.text)); }
+    checksum(): u64 { return this.result; }
+}

@@ -1,0 +1,7 @@
+FROM langarena:base
+
+ARG version
+RUN curl -fsSL https://vok.sh/install \
+    | VOK_INSTALL=/opt/vok sh -s -- --version "${version}" --profile minimal --with compiler,native --yes --no-modify-path
+
+ENV PATH="/opt/vok/bin:$PATH"

@@ -1,0 +1,104 @@
+import {Config, Random, add32} from "./bench.vok";
+
+class Node {
+    key: string;
+    value: string;
+    prev: Option<Node> = undefined;
+    next: Option<Node> = undefined;
+    constructor(key: string, value: string) { this.key = key; this.value = value; }
+}
+
+class LruCache {
+    capacity: i64;
+    index: Map<string, Node> = new Map<string, Node>();
+    head: Option<Node> = undefined;
+    tail: Option<Node> = undefined;
+    size: i64 = 0;
+    constructor(capacity: i64) { this.capacity = capacity; }
+    get(key: string): Option<string> {
+        const node = this.index.get(key);
+        if (node === undefined) { return undefined; }
+        this.moveToFront(node);
+        return node.value;
+    }
+    put(key: string, value: string): void {
+        const found = this.index.get(key);
+        if (found !== undefined) {
+            found.value = value;
+            this.moveToFront(found);
+            return;
+        }
+        if (this.size >= this.capacity) { this.removeOldest(); }
+        const node = new Node(key, value);
+        this.index.set(key, node);
+        this.addToFront(node);
+        this.size += 1;
+    }
+    moveToFront(node: Node): void {
+        const prev = node.prev;
+        if (prev === undefined) { return; }
+        const next = node.next;
+        prev.next = next;
+        if (next === undefined) { this.tail = prev; }
+        else { next.prev = prev; }
+        node.prev = undefined;
+        this.addToFront(node);
+    }
+    addToFront(node: Node): void {
+        const head = this.head;
+        node.next = head;
+        if (head === undefined) { this.tail = node; }
+        else { head.prev = node; }
+        this.head = node;
+    }
+    removeOldest(): void {
+        const oldest = this.tail;
+        if (oldest === undefined) { return; }
+        this.index.delete(oldest.key);
+        const prev = oldest.prev;
+        if (prev === undefined) { this.head = undefined; }
+        else { prev.next = undefined; }
+        this.tail = prev;
+        this.size -= 1;
+    }
+}
+
+type Counts = { hits: u64; misses: u64; };
+function simulate(cache: LruCache, counts: mut Counts, values: i64, random: Random, iteration: i64): void {
+    for (const i of range(0, 1000)) {
+        const key = `item_${random.nextInt(values)}`;
+        const found = cache.get(key);
+        if (found !== undefined) {
+            counts.hits += 1u;
+            cache.put(key, `updated_${iteration}`);
+        } else {
+            counts.misses += 1u;
+            cache.put(key, `new_${iteration}`);
+        }
+    }
+}
+
+export class CacheSimulation {
+    values: i64;
+    random: Random;
+    cache: LruCache;
+    counts: Counts = { hits: 0u, misses: 0u };
+    constructor(c: Config, random: Random) {
+        this.values = c.integer("values");
+        this.random = random;
+        this.cache = new LruCache(c.integer("size"));
+    }
+    prepare(): void {}
+    run(iteration: i64): void {
+        let counts = this.counts;
+        simulate(this.cache, counts, this.values, this.random, iteration);
+        this.counts = counts;
+    }
+    checksum(): u64 {
+        let result = 5432u;
+        result = add32(result << 5u, this.counts.hits);
+        result = add32(result << 5u, this.counts.misses);
+        result = add32(result << 5u, u64(this.cache.size));
+        return result;
+    }
+}

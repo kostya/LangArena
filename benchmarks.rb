@@ -76,6 +76,7 @@ LANG_MASKS = {
   'mojo' => ['./mojo', ['.mojo'], ['.pixi', 'target']],
   'gossamer' => ['./gossamer', ['.gos'], ['target', '.gos-cache']],
   'goose' => ['./goose', ['.goose'], ['target']],
+  'vok' => ['./vok', ['.vok'], ['target']],
   'javascript' => ['./javascript', ['.js'], []],
 }
 
@@ -632,6 +633,21 @@ RUNS = [
     container: "cppgm",
     group: :hack,
     deps_cmd: "make deps",
+  ),
+
+
+  # ======================================= Vok ======================================================
+
+  Run.new(
+    name: "Vok",
+    build_cmd: "vok build --release src/main.vok -o target/benchmark",
+    binary_name: "./target/benchmark",
+    run_cmd: "./target/benchmark",
+    version_cmd: "vok --version",
+    dir: "/src/vok",
+    container: "vok",
+    group: :prod,
+    deps_cmd: "mkdir -p target",
   ),
 
 

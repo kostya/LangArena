@@ -1,0 +1,79 @@
+import {Config, Random, add32} from "./bench.vok";
+
+class Cell {
+    alive: bool = false;
+    nextState: bool = false;
+    neighbors: Vec<Cell> = [];
+
+    addNeighbor(cell: Cell): void { this.neighbors.push(cell); }
+    computeNextState(): void {
+        let alive: i64 = 0;
+        for (const neighbor of this.neighbors) {
+            if (neighbor.alive) { alive += 1; }
+        }
+        if (this.alive) { this.nextState = alive === 2 || alive === 3; }
+        else { this.nextState = alive === 3; }
+    }
+    update(): void { this.alive = this.nextState; }
+}
+
+type Grid = { width: i64; height: i64; cells: Vec<Vec<Cell>>; };
+function grid(width: i64, height: i64): Grid {
+    let cells: Vec<Vec<Cell>> = [];
+    for (const y of range(0, height)) {
+        let row: Vec<Cell> = [];
+        for (const x of range(0, width)) { row.push(new Cell()); }
+        cells.push(row);
+    }
+    const g: Grid = { width, height, cells };
+    g.linkNeighbors();
+    return g;
+}
+function Grid.linkNeighbors(self: Grid): void {
+    for (const y of range(0, self.height)) {
+        for (const x of range(0, self.width)) {
+            const cell = self.cells[y][x];
+            for (const dy of range(-1, 2)) {
+                for (const dx of range(-1, 2)) {
+                    if (dx === 0 && dy === 0) { continue; }
+                    const ny = (y + dy + self.height) % self.height;
+                    const nx = (x + dx + self.width) % self.width;
+                    cell.addNeighbor(self.cells[ny][nx]);
+                }
+            }
+        }
+    }
+}
+function Grid.nextGeneration(self: Grid): void {
+    for (const row of self.cells) { for (const cell of row) { cell.computeNextState(); } }
+    for (const row of self.cells) { for (const cell of row) { cell.update(); } }
+}
+function Grid.countAlive(self: Grid): u64 {
+    let count = 0u;
+    for (const row of self.cells) {
+        for (const cell of row) { if (cell.alive) { count += 1u; } }
+    }
+    return count;
+}
+function Grid.computeHash(self: Grid): u64 {
+    let hash = 2166136261u;
+    for (const row of self.cells) {
+        for (const cell of row) { hash = ((hash ^ (cell.alive ? 1u : 0u)) * 16777619u) & 4294967295u; }
+    }
+    return hash;
+}
+
+export class GameOfLife {
+    grid: Grid;
+    random: Random;
+    constructor(c: Config, random: Random) { this.grid = grid(c.integer("w"), c.integer("h")); this.random = random; }
+    prepare(): void {
+        for (const y of range(0, this.grid.height)) {
+            for (const x of range(0, this.grid.width)) {
+                if (this.random.nextFloat(1.0) < 0.1) { this.grid.cells[y][x].alive = true; }
+            }
+        }
+    }
+    run(iteration: i64): void { this.grid.nextGeneration(); }
+    checksum(): u64 { return add32(this.grid.computeHash(), this.grid.countAlive()); }
+}

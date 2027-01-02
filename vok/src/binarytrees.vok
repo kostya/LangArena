@@ -1,0 +1,63 @@
+import {Config, add32} from "./bench.vok";
+
+type TreeNode = { item: i32; left?: TreeNode; right?: TreeNode; };
+function treeNode(item: i64, depth: i64): TreeNode {
+    if (depth === 0) { return { item }; }
+    const shift = 1 << (depth - 1);
+    return { item, left: treeNode(item - shift, depth - 1), right: treeNode(item + shift, depth - 1) };
+}
+function TreeNode.sum(self: TreeNode): u64 {
+    let total = add32(u64(self.item & 4294967295), 1u);
+    const left = self.left;
+    if (left !== undefined) { total = add32(total, left.sum()); }
+    const right = self.right;
+    if (right !== undefined) { total = add32(total, right.sum()); }
+    return total;
+}
+
+export class BinarytreesObj {
+    depth: i64;
+    result: u64 = 0u;
+    constructor(c: Config) { this.depth = c.integer("depth"); }
+    prepare(): void {}
+    run(iteration: i64): void {
+        const root = treeNode(0, this.depth);
+        this.result = add32(this.result, root.sum());
+    }
+    checksum(): u64 { return this.result; }
+}
+
+type ArenaNode = { item: i32; left: i32; right: i32; };
+type Arena = { nodes: Vec<ArenaNode>; };
+function Arena.build(self: mut Arena, item: i64, depth: i64): i64 {
+    const index = self.nodes.length;
+    self.nodes.push({ item, left: -1, right: -1 });
+    if (depth > 0) {
+        const shift = 1 << (depth - 1);
+        const left = self.build(item - shift, depth - 1);
+        const right = self.build(item + shift, depth - 1);
+        self.nodes[index].left = left;
+        self.nodes[index].right = right;
+    }
+    return index;
+}
+function Arena.sum(self: Arena, index: i64): u64 {
+    const node = self.nodes[index];
+    let total = add32(u64(node.item & 4294967295), 1u);
+    if (node.left >= 0) { total = add32(total, self.sum(node.left)); }
+    if (node.right >= 0) { total = add32(total, self.sum(node.right)); }
+    return total;
+}
+
+export class BinarytreesArena {
+    depth: i64;
+    result: u64 = 0u;
+    constructor(c: Config) { this.depth = c.integer("depth"); }
+    prepare(): void {}
+    run(iteration: i64): void {
+        let arena: Arena = { nodes: [] };
+        const root = arena.build(0, this.depth);
+        this.result = add32(this.result, arena.sum(root));
+    }
+    checksum(): u64 { return this.result; }
+}
