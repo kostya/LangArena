@@ -641,7 +641,7 @@ services:
       dockerfile: docker/vok
       args:
         # https://github.com/vok-sh/vok/releases
-        version: "0.6.8"
+        version: "0.6.9"
     volumes:
       - .:/src
       - ./cache/build/vok/target:/src/vok/target
